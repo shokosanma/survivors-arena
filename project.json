@@ -1,17 +1,23 @@
 {
-  "name": "game",
+  "name": "bounce-parkour-demo",
   "version": "0.1.0",
   "engine": "vibegame@0.1.0",
   "settings": {
-    "width": 1280,
-    "height": 720,
-    "pixelArt": false,
-    "backgroundColor": "#000000",
+    "width": 960,
+    "height": 540,
+    "pixelArt": true,
+    "backgroundColor": "#9ed2ff",
     "physics": {
-      "gravity": { "x": 0, "y": 0 },
+      "gravity": {
+        "x": 0,
+        "y": 900
+      },
       "debug": false
     }
   },
   "startScene": "scenes/main.scene.json",
-  "inputMap": "config/input-map.json"
+  "inputMap": "config/input-map.json",
+  "manifests": [
+    "assets/manifest.json"
+  ]
 }
