@@ -123,7 +123,7 @@
       "xhigh",
       "max"
     ],
-    "default_model": "MiniMax-M3",
+    "default_model": "MiniMax-M3.1-Flash",
     "trust_enter": true,
     "system_prompt_flag": null,
     "initial_prompt_mode": "argument",
