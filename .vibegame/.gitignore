@@ -6,3 +6,5 @@ review-lock.json
 team/state.json
 team/messages.jsonl
 team/lock
+team/quota_cache.json
+team/quota_guard_state.json

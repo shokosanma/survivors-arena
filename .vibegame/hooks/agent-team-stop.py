@@ -66,10 +66,112 @@ from team.paths import ensure_team_dir, find_team_dir, primary_repo_root, state_
 from team.settings import stop_hooks_for_role  # noqa: E402
 from team.state import load_state, require_agent  # noqa: E402
 from team.logger import get_logger  # noqa: E402
+from team import quota  # noqa: E402
 
-STOP_WAIT_TIMEOUT = 270.0
+# The wait is wall-clock, not tokens: the hook holds the lead's turn open until a
+# teammate reports. A short wait forces the lead to wake up every few minutes,
+# and every wake-up is a full turn that re-reads its whole conversation, which is
+# what emptied the token-plan window during a long task.
+STOP_WAIT_TIMEOUT = 1800.0
 STOP_WAIT_INTERVAL = 2.0
 REVIEW_LOCK_MAX_BLOCKS = 3  # auto-release after N consecutive blocks without reviewer activity
+
+# A turn that ends costs nothing; a turn that keeps polling costs one request
+# per poll. So the cheapest way to wait out an empty token-plan window is to
+# hold the Stop hook open: no model request happens while the hook runs, and
+# the turn resumes on the other side of the reset. That is the only "sleep
+# until the quota refreshes" that does not spend the quota it waits for.
+QUOTA_WAIT_POLL_SECONDS = 30.0
+DEFAULT_QUOTA_WAIT_MAX = 1800.0
+DEFAULT_QUOTA_WARNED_WINDOW = 900.0
+
+
+def _quota_wait_max() -> float:
+    raw = os.environ.get("VIBEGAME_QUOTA_STOP_WAIT", "").strip()
+    if not raw:
+        return DEFAULT_QUOTA_WAIT_MAX
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return DEFAULT_QUOTA_WAIT_MAX
+
+
+def _warned_window() -> float:
+    raw = os.environ.get("VIBEGAME_QUOTA_WARNED_WINDOW", "").strip()
+    if not raw:
+        return DEFAULT_QUOTA_WARNED_WINDOW
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return DEFAULT_QUOTA_WARNED_WINDOW
+
+
+def _recently_warned(session_id: str) -> bool:
+    """True when the quota guard warned this session a moment ago.
+
+    The guard records every warning it injects. A session that was warned and
+    then ended its turn is parked on the quota, and parked is exactly the
+    state this hook exists to wait out.
+    """
+    if not session_id:
+        return False
+    path = quota.guard_state_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    sessions = data.get("sessions") if isinstance(data, dict) else None
+    entry = sessions.get(session_id) if isinstance(sessions, dict) else None
+    if not isinstance(entry, dict):
+        return False
+    try:
+        warned_at = float(entry.get("warned_at", 0.0))
+    except (TypeError, ValueError):
+        return False
+    return warned_at > 0 and (time.time() - warned_at) <= _warned_window()
+
+
+def wait_for_quota_window(
+    team_dir: str | None,
+    deadline: float,
+) -> tuple[bool, str] | None:
+    """Hold the turn open while the token-plan window is nearly empty.
+
+    Returns None when there is nothing to wait for, otherwise
+    ``(recovered, message)``. ``recovered`` is True when the window reopened
+    inside the wait, which means the parked work can continue.
+    """
+    max_wait = min(_quota_wait_max(), max(0.0, deadline - time.time()))
+    if max_wait <= 0:
+        return None
+
+    state = quota.read_quota(force=True)
+    if state.verdict() == quota.VERDICT_OK:
+        return None
+
+    while time.time() < deadline:
+        if team_dir and unread_inbound(team_dir):
+            return False, (
+                "A teammate reported while this turn was parked on the token-plan "
+                "quota. Read the message first."
+            )
+        time.sleep(QUOTA_WAIT_POLL_SECONDS)
+        state = quota.read_quota(force=True)
+        if state.verdict() == quota.VERDICT_OK:
+            return True, (
+                "The token-plan window reopened while this turn was parked "
+                f"({quota.describe(state)}). Continue the work you parked: the "
+                "quota guard gave you a fresh tool-call budget."
+            )
+
+    return False, (
+        f"Still waiting on the token-plan window: {quota.describe(state)}. "
+        f"It reopens at {quota.reset_label(state)} (in {quota.wait_label(state)}). "
+        "Do not start new work: the quota guard will refuse your tool calls "
+        "until the window reopens, and this turn is held so the wait costs "
+        "nothing."
+    )
+
 
 
 # -- Dashboard notification --------------------------------------------------
@@ -435,9 +537,24 @@ def main() -> int:
     source_app = _resolve_source_app(args.source_app, payload)
     env_team_dir = os.environ.get("VIBEGAME_TEAM_DIR")
     role = os.environ.get("VIBEGAME_ROLE")
-    session_id = payload.get("session_id", "")
+    session_id = str(payload.get("session_id") or "")
     project_dir = _resolve_project_dir(payload)
     team_dir: str | None = None
+
+    # The token-plan wait runs before the role checks: a session that parked
+    # on the quota has to wait no matter which role it plays. The wait shares
+    # one deadline with the teammate wait so the hook stays inside its own
+    # timeout budget.
+    quota_deadline = time.time() + STOP_WAIT_TIMEOUT
+    quota_result = None
+    if quota.is_token_plan_model(str(payload.get("model") or "")):
+        quota_team_dir = (
+            str(ensure_team_dir(env_team_dir))
+            if env_team_dir
+            else _resolve_orchestrator_team_dir(payload)
+        )
+        if _recently_warned(session_id):
+            quota_result = wait_for_quota_window(quota_team_dir, quota_deadline)
 
     if role == "mate":
         team_dir = str(ensure_team_dir(env_team_dir))
@@ -473,7 +590,9 @@ def main() -> int:
             working = current_working_agents(team_dir)
             if working:
                 _notify_dashboard_status(payload, role, team_dir, source_app, "waiting")
-                event_messages = wait_for_messages_or_timeout(team_dir)
+                event_messages = wait_for_messages_or_timeout(
+                    team_dir, max(0.0, quota_deadline - time.time())
+                )
                 _notify_dashboard_status(payload, role, team_dir, source_app, "running")
                 if event_messages:
                     allowed = False
@@ -485,8 +604,11 @@ def main() -> int:
                     allowed = False
                     message = (
                         f"Agents still working after {int(STOP_WAIT_TIMEOUT)}s: {', '.join(sorted(working))}. "
-                        "Check whether they are stuck or need help.\n"
-                        f"Use `vibegame lead log --name <agent>` to check their progress."
+                        "Do NOT poll them in a loop. Every check is a full turn that re-reads your "
+                        "whole conversation, and a poll loop is what empties the token-plan window.\n"
+                        "End your turn instead: this hook holds it open and wakes you the moment "
+                        "their report arrives, and the wait costs no tokens. Only investigate now "
+                        f"if you have evidence they are stuck (`vibegame lead log --name <agent>`)."
                     )
             else:
                 # 6. Review lock → block
@@ -502,6 +624,14 @@ def main() -> int:
     else:
         _approve("No vibegame session context.", payload, role, team_dir, source_app)
         return 0
+
+    if quota_result is not None:
+        # The window reopened while this turn was parked, or the wait ran out
+        # with the window still closed. Either way the agent stays in this
+        # turn: the hook holds it, so the wait costs no quota, and the agent
+        # resumes on the far side of the reset instead of idling.
+        allowed = False
+        message = quota_result[1]
 
     if allowed:
         _approve(message, payload, role, team_dir, source_app)

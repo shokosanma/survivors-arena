@@ -14,6 +14,7 @@ import subprocess
 
 from .context_config import INJECT_CONFIG
 from .paths import workspace_root
+from . import quota
 
 
 def _get_git_root_env_path() -> Path | None:
@@ -166,6 +167,39 @@ def resolve_effort(cli: str, effort: str | None) -> str | None:
     return effort
 
 
+def check_dispatch_quota(cli: str, model: str | None, name: str | None = None) -> None:
+    """Refuse to start a codex agent whose token-plan quota is already spent.
+
+    A dispatched agent that immediately hits HTTP 429 burns the dispatch and
+    leaves the lead guessing why the agent died. Failing here instead puts the
+    reset time in front of the lead, which can then route the work to a
+    claude-side agent or wait for the window to roll over.
+
+    Raises ValueError (the caller turns it into a one-line CLI error). Any
+    other outcome only warns: an unreachable quota API must not block work.
+    """
+    if cli != "codex" or not quota.is_token_plan_model(model):
+        return
+
+    state = quota.read_quota(force=True)
+    verdict = state.verdict()
+    if verdict == quota.VERDICT_EXHAUSTED:
+        label = f"'{name}'" if name else "the agent"
+        raise ValueError(
+            f"Token plan quota exhausted - {label} was not started. "
+            f"{state.interval_percent:g}% left in the current 5h window "
+            f"(resets {quota.reset_label(state)}, in {quota.wait_label(state)}); "
+            f"{state.weekly_percent:g}% left this week. "
+            "Wait for the reset or dispatch a claude-side agent instead."
+        )
+    if verdict == quota.VERDICT_LOW:
+        print(
+            f"Warning: {quota.describe(state)}. A codex agent started now may "
+            "run out of quota before it finishes.",
+            file=sys.stderr,
+        )
+
+
 def prepare_launch(
     cli: str,
     model: str | None,
@@ -181,6 +215,7 @@ def prepare_launch(
             f"Warning: Model '{resolved_model}' may not be supported for {cli} and may cause errors",
             file=sys.stderr,
         )
+    check_dispatch_quota(cli, resolved_model, name)
     params = {**config.get("default_params", {}), "model": resolved_model}
     # Unset is a real choice: no flag at all, so the CLI keeps its own default.
     resolved_effort = resolve_effort(cli, effort)
