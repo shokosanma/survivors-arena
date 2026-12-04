@@ -129,14 +129,16 @@
     "initial_prompt_mode": "argument",
     "resume": "resume",
     "default_params": {
-      "skip_permissions": true
+      "skip_permissions": true,
+      "skip_hook_trust": true
     },
     "flags": {
       "model": [
         "--model",
         true
       ],
-      "skip_permissions": "--dangerously-bypass-approvals-and-sandbox"
+      "skip_permissions": "--dangerously-bypass-approvals-and-sandbox",
+      "skip_hook_trust": "--dangerously-bypass-hook-trust"
     }
   },
   "glm": {
