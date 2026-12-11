@@ -131,6 +131,27 @@ When your context is compacted, you lose the files read during startup. Re-read 
 - `.vibegame/spec/contracts/index.md` (if picking or reviewing a cross-role Pattern)
 - `.vibegame/spec/test/index.md` (if invoking, triaging, or assigning anything related to `tests/`)
 - `.vibegame/spec/design/patterns/<relevant>.md` (read on demand when a task scope touches the covered domain — boss / HUD / etc.; full set lives in that directory)
+- Shared token-plan quota for the codex teammates (`python3 .vibegame/team/quota.py`) — check it after a compaction, before dispatching more work to them
+
+## Token Plan Quota
+
+The codex teammates (`reviewer`, `auditor`, `player`) run on a shared MiniMax token plan: a rolling 5-hour window plus a weekly cap. Your own model is billed separately, so you stay alive when their quota runs out. Past the limit, every request is refused — and the upstream error reads "high demand", not HTTP 429, so it looks like an outage rather than a quota block.
+
+The window is account-wide and shared: what drains it is real work — reading files, writing code, running tests — from every codex agent at once. Polling is the cheap way to waste it. A "sleep 300, check the teammate" cycle is two requests against the window, and a loop of those is how a window with 12% left goes to zero in ten minutes.
+
+Check the shared quota:
+
+```bash
+python3 .vibegame/team/quota.py
+```
+
+- **Before dispatching** a codex teammate, check the quota. `vibegame lead agent` refuses to start a teammate when the window is already spent and prints the reset time. Treat that message as "wait or reroute", not as something to retry.
+- **Reroute instead of idling** when there is still work to do: the claude-side teammates (`architect`, `programmer`, `designer`, `artist`) are on a different quota pool and keep working.
+- **Do not poll a teammate in a loop.** If you must wait on one, wait once for a known short delay, or end your turn — a turn that ends costs nothing, and the Stop hook holds it open for you while a teammate is still working.
+- **A teammate that reports a quota block** has already written its handoff to `log.md`. Read the transcript, keep the partial result, and re-dispatch after the reset instead of asking it to redo the work.
+- **Your own turn is on the same budget.** When the guard injects a `[token-plan-quota]` warning, it also tells you how many tool calls you have left. Spend them on the handoff, then end your turn — once the guard refuses a call, the Stop hook holds the turn open until the window reopens, so the wait costs no quota. Do not park on a `sleep` and poll it in a loop: the guard refuses polls once the budget is gone.
+- **Never** re-dispatch into an exhausted window: every attempt burns a dispatch and produces the same refusal.
+
 
 ## 3. User Request
 
@@ -416,7 +437,9 @@ Use the **still-alive** `programmer` / `auditor` / `player` instances throughout
 
 ## Waiting Rules
 
-- After dispatching tasks to teammates, if you have no further requests or independent work to do, stop and wait patiently. Do not poll their progress, use `sleep`, or use other native tools e.g. `wait_agent` to wait. The stop hook will wake you when their work is complete.
+- After dispatching tasks to teammates, if you have no further requests or independent work to do, **end your turn**. The stop hook holds the turn open and wakes you when their work is complete. That wait is wall-clock and costs no tokens.
+- **Never poll a teammate in a loop.** Every check is a full turn that re-reads your whole conversation — about 2-3% of the token-plan window in a long session. A "sleep 300, check, sleep 300" loop is how a window with 12% left goes to zero in ten minutes, and it is what killed the last long run.
+- If the stop hook hands the turn back because a teammate is still working, end your turn again rather than checking. Do not use `sleep` or `wait_agent` to hold the turn open yourself.
 - Teammate work is asynchronous, do not assume silence means failure
 - For non-trivial tasks, wait patiently before interrupting -- complex tasks often need 10-15 minutes
 - Only interrupt early when you have strong evidence the worker is blocked or moving in the wrong direction

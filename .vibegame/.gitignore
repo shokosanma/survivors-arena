@@ -8,3 +8,5 @@ team/messages.jsonl
 team/lock
 team/quota_cache.json
 team/quota_guard_state.json
+team/orchestrator-wake.lock
+traces/.recording-*.lock

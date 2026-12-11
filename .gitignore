@@ -9,3 +9,5 @@ tests/**/evidence/
 **/node_modules/
 **/__pycache__/
 logs/
+# recoverable deletions (see AGENTS.md rule 4)
+/.trash/

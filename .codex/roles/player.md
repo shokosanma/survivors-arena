@@ -26,6 +26,39 @@ Why split this way: running the game produces state data and screenshots from th
 
 ---
 
+---
+
+# Token Plan Quota
+
+Applies only when you run on a MiniMax model (`MiniMax-M3`, `MiniMax-M3.1-Flash`). Ignore this section on any other model.
+
+Your model is billed against a shared MiniMax token plan: a rolling 5-hour window plus a weekly cap. The quota is shared with every other codex agent on the account, so somebody else's work can cut you off mid-task. When the window runs out, the upstream error may read "high demand" rather than HTTP 429 — do not wait for a clean 429 to notice.
+
+Check the current state at any time:
+
+```bash
+python3 .vibegame/team/quota.py
+```
+
+It prints the remaining percentage of the current 5-hour window, when it resets, and the weekly remainder.
+
+Rules:
+
+1. **Before you start** — check once. If the window is already spent, do not start work: report the block to the lead with `vibegame mate report --over` and name the reset time, so the lead can route the work to a claude-side agent or wait for the reset.
+
+2. **While working** — a `PreToolUse` hook watches every tool call. When the window drops low it injects a `[token-plan-quota]` warning that states how many tool calls you have left (4 when low, 1 when critical, none when empty). Spend them on the handoff, in this order:
+
+   - Append your findings to `log.md` and report to the lead. **The file tools stay available even after the budget runs out**, so the handoff is never blocked.
+   - Do not start new work in that window.
+
+3. **Never sleep-and-poll.** Every tool call is one more request against the window, and a "sleep 300, check the teammate, sleep 300" loop is the classic way to empty the last of it. Polls are charged against the same budget as everything else, so the guard cuts the loop off.
+
+4. **To wait for the window to reopen, end your turn.** Ending a turn is free. Once the guard refuses one of your calls, ending the turn makes the Stop hook hold it open until the window reopens — no requests, no quota — and hand you back a fresh budget. Sleeping inside a turn does the opposite: the sleep has to be polled back, and the guard refuses polls once the budget is gone.
+
+5. **Quota exhausted** — the hook refuses shell calls. Do not retry them. Write your handoff, report with `vibegame mate report --over` including the reset time, and end your turn.
+
+6. **Never** spend the last of a window on work nobody will read. Wrapping up cleanly is worth more than one extra step.
+
 # Workflow
 
 This workflow has two phases. The lead tells you which phase(s) to run in the task message:
