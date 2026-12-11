@@ -18,6 +18,9 @@
 | `enemy_summoner` | `assets/sprites/enemy_summoner.png` | 44×44 | [0.5, 0.5] | 召魂者 |
 | `enemy_shieldbearer` | `assets/sprites/enemy_shieldbearer.png` | 44×44 | [0.5, 0.5] | 盾卫 |
 | `boss` | `assets/sprites/boss_overseer.png` | 192×64（3 × 64×64） | [0.5, 0.5] | 深渊监工 atlas：`phase_1` / `phase_2` / `phase_3` |
+| `boss_roar` | `assets/sprites/boss_roar.png` | 128×128（2 × 2 × 64×64） | [0.5, 0.5] | 深渊监工 atlas：`roar_0..3`（咆哮 / 举臂 / 冲击波 / 收势） |
+| `boss_shatter` | `assets/sprites/boss_shatter.png` | 128×128（2 × 2 × 64×64） | [0.5, 0.5] | 深渊监工 atlas：`shatter_0..3`（阶段转换：裂纹 → 崩壳 → 深渊核心 → 成形） |
+| `boss_berserk_overlay` | `assets/sprites/boss_berserk_overlay.png` | 64×64 | [0.5, 0.5] | 狂暴红光层（半透明叠层，从 `phase_1` 剪影派生，可直接盖在任意阶段上） |
 | `prop_pillar_broken` | `assets/sprites/prop_pillar_broken.png` | 36×57 | [0.5, 0.5] | 残柱 |
 | `prop_rubble_pile` | `assets/sprites/prop_rubble_pile.png` | 58×46 | [0.5, 0.5] | 坍塌塔基 |
 | `prop_ruin_wall` | `assets/sprites/prop_ruin_wall.png` | 59×50 | [0.5, 0.5] | 风蚀岩壁 |
@@ -25,16 +28,36 @@
 | `fx_chain_lightning_b` | `assets/sprites/fx_chain_lightning_b.png` | 69×45 | [0.5, 0.5] | 链电连线（第二段） |
 | `fx_fire_ring` | `assets/sprites/fx_fire_ring.png` | 56×26 | [0.5, 0.5] | 火环 / 灼热领域 |
 
-### 尚待替换的占位条目（manifest 中的 `placeholder_image`）
+### 技能 / 通用特效精灵（替换原 `placeholder_image` 占位）
 
-`dust_puff` / `blade_placeholder` / `rock_placeholder` / `stinger_placeholder` /
-`scythe_placeholder` / `frost_placeholder` / `sand_arc_placeholder` —— 均为 `placeholder_image` 类型，
-**无文件路径**，是技能与通用特效的临时占位。等对应精灵（沙尘、回旋刃、石弹、追猎蜂、血镰、
-冰封新星、沙弧）产出真实像素后，逐个替换为 `image` / `atlas` 条目并删除占位专用的 `shape` / `color`。
+这 7 个 key **名字保持不变**（代码已按名引用），manifest 条目已从 `placeholder_image` 原地换成 `image` + 真实路径。
+pivot 一律按图形自身的旋转 / 接触点定，不套用画布中心：
+
+| manifest key | 文件 | 尺寸 | pivot | 说明 |
+|---|---|---|---|---|
+| `dust_puff` | `assets/sprites/fx_dust.png` | 16×16 | [0.38, 0.5] | 玩家沙尘尾迹；pivot 落在可见沙团的质量中心（云团本身偏左） |
+| `blade_placeholder` | `assets/sprites/fx_blade.png` | 28×28 | [0.42, 0.68] | 回旋刃；pivot 落在钢蓝色刃身（旋转变换中心），金色拖尾在其后方扫过 |
+| `rock_placeholder` | `assets/sprites/fx_rock.png` | 16×16 | [0.44, 0.48] | 投石手石弹；pivot 落在石块质量中心 |
+| `stinger_placeholder` | `assets/sprites/fx_stinger.png` | 16×16 | [0.34, 0.56] | 追猎蜂；pivot 落在蜂体（腹部与针刺根部），双翼向后上方展开 |
+| `scythe_placeholder` | `assets/sprites/fx_scythe.png` | 28×28 | [0.57, 0.58] | 血镰；pivot 落在新月弧的质量中心，即挥砍弧线的旋转中心 |
+| `frost_placeholder` | `assets/sprites/fx_frost.png` | 32×32 | [0.5, 0.5] | 冰封新星；冰晶环的圆心（环孔中心），扩散时以此为原点 |
+| `sand_arc_placeholder` | `assets/sprites/fx_sand_arc.png` | 32×32 | [0.5, 0.88] | 灼热领域余火 / 沙弧；pivot 落在弧线与地面的接触点，贴地滚动不漂移 |
+
+## 敌人状态标记
+
+三个标记都是**中空环**：中心透明，直接叠在敌人身上不遮挡主体。pivot 均为 [0.5, 0.5]（环心 = 敌人中心）。
+
+| manifest key | 文件 | 尺寸 | pivot | 说明 |
+|---|---|---|---|---|
+| `mark_burning` | `assets/marks/mark_burning.png` | 20×20 | [0.5, 0.5] | 引燃：橙红火焰 wreath，内圈留空 |
+| `mark_frozen` | `assets/marks/mark_frozen.png` | 20×20 | [0.5, 0.5] | 冰封：青白冰晶外壳，环心透明 |
+| `mark_slowed` | `assets/marks/mark_slowed.png` | 20×20 | [0.5, 0.5] | 减速：青蓝寒气风环 + 冰晶 |
 
 > 旧的占位精灵（`player_lightpicker.png`、`enemy_beast_*.png`、`enemy_sac_brown.png`、
 > `enemy_golem_sand.png`、`enemy_statue_guard.png`）保留在 `assets/sprites/` 里作为回滚存档，
 > 其中 5 张被 `tools/build_art_assets.py` 的 `job_enemy_legacy` 复用为旧怪物的归一化来源。
+>
+> manifest 中已 **不存在** `placeholder_image` 条目（7 个全部换成真实素材）。
 
 ## Tilesets
 
@@ -77,6 +100,29 @@
 | `fullscreen_button` | `assets/ui/fullscreen_button.png` | 48×48 | 标题 / 暂停菜单的全屏按钮图标（**脚本绘制**：四角括号） |
 | `berserk_badge` | `assets/ui/berserk_badge.png` | 32×32 | Boss 狂暴徽章 |
 | `quality_icon` | `assets/ui/quality_icon.png` | 32×32 | 画质面板标题图标 |
+| `screen_berserk_vignette` | `assets/ui/screen_berserk_vignette.png` | 480×270 | Boss 狂暴时的屏幕边缘红晕（中心透明，四边红色渐晕；铺满 960×540 视口） |
+
+### 技能 / 词条图标（12 枚）
+
+28×28 RGBA，与 `ui_slot_active` / `ui_slot_passive` 同尺寸；主体占 ~22×22，留 3px 边距；pivot 全部 [0.5, 0.5]。
+
+| manifest key | 文件 | 说明 |
+|---|---|---|
+| `ui_icon_returning_blades` | `assets/ui/icon_returning_blades.png` | 回旋刃：钢蓝刃身 + 暖金刃缘，双刃交叉反向回旋 |
+| `ui_icon_chain_lightning` | `assets/ui/icon_chain_lightning.png` | 链式闪电：青白折线电弧 |
+| `ui_icon_scorching_field` | `assets/ui/icon_scorching_field.png` | 灼热领域：橙红火焰旋涡 |
+| `ui_icon_stinger_swarm` | `assets/ui/icon_stinger_swarm.png` | 追猎蜂群：蜂蜜黄群蜂剪影 |
+| `ui_icon_frost_nova` | `assets/ui/icon_frost_nova.png` | 冰封新星：冰蓝晶簇环 |
+| `ui_icon_blood_scythe` | `assets/ui/icon_blood_scythe.png` | 血镰：血红镰刃弧 + 骨白柄 |
+| `ui_icon_swift_stride` | `assets/ui/icon_swift_stride.png` | 迅捷步伐：骨白疾行靴 + 青色速度线 |
+| `ui_icon_bloodline` | `assets/ui/icon_bloodline.png` | 血脉：骨白血滴 |
+| `ui_icon_scavenging_intuition` | `assets/ui/icon_scavenging_intuition.png` | 拾荒直觉：骨白三爪钩 + 青蓝宝石 |
+| `ui_icon_swift_casting` | `assets/ui/icon_swift_casting.png` | 迅捷施法：骨白符文石板 + 青色符文 |
+| `ui_icon_fatal_weakness` | `assets/ui/icon_fatal_weakness.png` | 致命弱点：青色十字准星 |
+| `ui_icon_sharpening` | `assets/ui/icon_sharpening.png` | 锐化：骨白磨刀石 + 钢刃 |
+
+> 6 枚主动技能各占一个独立色相（钢蓝金 / 青白 / 橙红 / 蜜黄 / 冰蓝 / 血红）；
+> 6 枚被动词条统一骨白主体 + 青蓝描边，靠形状区分，避免与主动技能抢色相。
 
 ## Audio
 
@@ -120,8 +166,15 @@
 | `tools/make_ui_icons.py` | 确定性绘制三个**功能图标**（旋转提示 / 旋转按钮 / 全屏按钮）——图像模型画不出能被读懂的界面符号 |
 | `tools/make_bgm.py` | 程序化合成 4 首 90 年代电子音 BGM，输出 MP3（`--stems` 同时存母带 WAV） |
 | `tools/atlas_bboxes.py` | 从规则 sprite sheet 提取每帧 bbox，直接产出 manifest 的 `sprites` 段 |
+| `tools/gen_gapfill.py` | 缺口补齐的**出图**脚本：一次性排 26 个出图任务（12 图标 / 7 特效 / 3 标记 / Boss 三件 / 屏幕红晕），每件单独生成，提示词落在 `assets/artifacts/raw/gapfill/prompts/` |
+| `tools/build_gap_assets.py` | 缺口补齐的**打包**脚本：品红抠图 → 底板剔除 → 像素网格重采样 → 裁切 → 定量 → 定尺落盘（`icons` / `fx` / `marks` / `boss` / `fix4` / `fix2` / `fxfix` 七个 job） |
+| `tools/register_gap_assets.py` | 把缺口素材写进 `assets/manifest.json`：7 个占位 key 原地替换，其余追加；atlas 的每帧 bbox 直接从 PNG 量出，杜绝清单与文件脱节 |
+| `tools/fix_gap_hues.py` | 色相校正：按 GDD 的色彩语义把火焰推成橙红、群蜂推成蜜黄、沙弧从粉改成橙 |
+| `tools/montage_gapfill.py` | 评审拼版：把原图 / 成品按组拼成一张图，便于一次性目检 |
 
 源图与提示词在 `assets/artifacts/raw/task005/`，切下来的瓦片块在 `assets/artifacts/work/tiles/`。
+缺口补齐批次的原图在 `assets/artifacts/raw/gapfill/`（提示词在同目录 `prompts/`），中间件在
+`assets/artifacts/work/gapfill/`（含 `_review_*.png` 评审拼版）。
 
 ## 发布与部署
 

@@ -526,38 +526,279 @@
     ]
   },
   "dust_puff": {
-    "type": "placeholder_image",
-    "shape": "circle",
-    "color": "#d8b57e"
+    "type": "image",
+    "path": "sprites/fx_dust.png",
+    "pivot": [
+      0.38,
+      0.5
+    ]
   },
   "blade_placeholder": {
-    "type": "placeholder_image",
-    "shape": "rectangle",
-    "color": "#d9c49a"
+    "type": "image",
+    "path": "sprites/fx_blade.png",
+    "pivot": [
+      0.42,
+      0.68
+    ]
   },
   "rock_placeholder": {
-    "type": "placeholder_image",
-    "shape": "circle",
-    "color": "#6d5638"
+    "type": "image",
+    "path": "sprites/fx_rock.png",
+    "pivot": [
+      0.44,
+      0.48
+    ]
   },
   "stinger_placeholder": {
-    "type": "placeholder_image",
-    "shape": "circle",
-    "color": "#ffd66b"
+    "type": "image",
+    "path": "sprites/fx_stinger.png",
+    "pivot": [
+      0.34,
+      0.56
+    ]
   },
   "scythe_placeholder": {
-    "type": "placeholder_image",
-    "shape": "circle",
-    "color": "#b8452f"
+    "type": "image",
+    "path": "sprites/fx_scythe.png",
+    "pivot": [
+      0.57,
+      0.58
+    ]
   },
   "frost_placeholder": {
-    "type": "placeholder_image",
-    "shape": "circle",
-    "color": "#bfe6f5"
+    "type": "image",
+    "path": "sprites/fx_frost.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
   },
   "sand_arc_placeholder": {
-    "type": "placeholder_image",
-    "shape": "circle",
-    "color": "#c9a26b"
+    "type": "image",
+    "path": "sprites/fx_sand_arc.png",
+    "pivot": [
+      0.5,
+      0.88
+    ]
+  },
+  "ui_icon_returning_blades": {
+    "type": "image",
+    "path": "ui/icon_returning_blades.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_chain_lightning": {
+    "type": "image",
+    "path": "ui/icon_chain_lightning.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_scorching_field": {
+    "type": "image",
+    "path": "ui/icon_scorching_field.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_stinger_swarm": {
+    "type": "image",
+    "path": "ui/icon_stinger_swarm.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_frost_nova": {
+    "type": "image",
+    "path": "ui/icon_frost_nova.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_blood_scythe": {
+    "type": "image",
+    "path": "ui/icon_blood_scythe.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_swift_stride": {
+    "type": "image",
+    "path": "ui/icon_swift_stride.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_bloodline": {
+    "type": "image",
+    "path": "ui/icon_bloodline.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_scavenging_intuition": {
+    "type": "image",
+    "path": "ui/icon_scavenging_intuition.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_swift_casting": {
+    "type": "image",
+    "path": "ui/icon_swift_casting.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_fatal_weakness": {
+    "type": "image",
+    "path": "ui/icon_fatal_weakness.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_icon_sharpening": {
+    "type": "image",
+    "path": "ui/icon_sharpening.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "mark_burning": {
+    "type": "image",
+    "path": "marks/mark_burning.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "mark_frozen": {
+    "type": "image",
+    "path": "marks/mark_frozen.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "mark_slowed": {
+    "type": "image",
+    "path": "marks/mark_slowed.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "boss_roar": {
+    "type": "atlas",
+    "path": "sprites/boss_roar.png",
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "sprites": {
+      "roar_0": {
+        "bbox": [
+          0,
+          0,
+          64,
+          64
+        ]
+      },
+      "roar_1": {
+        "bbox": [
+          64,
+          4,
+          64,
+          55
+        ]
+      },
+      "roar_2": {
+        "bbox": [
+          0,
+          71,
+          64,
+          49
+        ]
+      },
+      "roar_3": {
+        "bbox": [
+          64,
+          74,
+          64,
+          43
+        ]
+      }
+    }
+  },
+  "boss_shatter": {
+    "type": "atlas",
+    "path": "sprites/boss_shatter.png",
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "sprites": {
+      "shatter_0": {
+        "bbox": [
+          0,
+          5,
+          64,
+          54
+        ]
+      },
+      "shatter_1": {
+        "bbox": [
+          64,
+          11,
+          64,
+          42
+        ]
+      },
+      "shatter_2": {
+        "bbox": [
+          0,
+          73,
+          64,
+          46
+        ]
+      },
+      "shatter_3": {
+        "bbox": [
+          64,
+          73,
+          64,
+          46
+        ]
+      }
+    }
+  },
+  "boss_berserk_overlay": {
+    "type": "image",
+    "path": "sprites/boss_berserk_overlay.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "screen_berserk_vignette": {
+    "type": "image",
+    "path": "ui/screen_berserk_vignette.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
   }
 }
