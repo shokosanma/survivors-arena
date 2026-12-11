@@ -4,3 +4,5 @@
 {"file": ".vibegame/spec/design/theories/mechanism-design.md", "reason": "6 个自动技能的形状设计与相互协同（冰冻 + 灼烧）需要机制组合的理论支撑"}
 {"file": ".vibegame/spec/design/patterns/ui-conventions.md", "reason": "HUD / Boss 血条 / 命中反馈 / 死亡表现的默认约定"}
 {"file": ".vibegame/spec/design/patterns/boss-design.md", "reason": "深渊监工的多阶段攻击组合、前摇 telegraph 与阶段切换"}
+{"file": ".vibegame/spec/design/theories/challenge-design.md", "reason": "难度档位（行沙/拾荒/监工）与低威胁杂兵属于 assist system 设计：辅助必须可选、渐进、不破坏核心体验"}
+{"file": ".vibegame/spec/design/theories/player-types.md", "reason": "难度分档与初始技能选择面向不同 player type（新手/熟练），需要区分能力型与探索型玩家的入口"}
