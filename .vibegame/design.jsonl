@@ -1,1 +1,6 @@
 {"file": ".vibegame/spec/design/index.md", "reason": "Design theory index"}
+{"file": ".vibegame/spec/design/theories/feedback-loops.md", "reason": "幸存者类的正反馈（火力膨胀）与负反馈（敌人数量递增）必须配对，用于设计 5 分钟难度曲线"}
+{"file": ".vibegame/spec/design/theories/game-fairness.md", "reason": "自动攻击 + 走位操作下，怪物伤害与随机（暴击/额外掉落）必须有可读契约"}
+{"file": ".vibegame/spec/design/theories/mechanism-design.md", "reason": "6 个自动技能的形状设计与相互协同（冰冻 + 灼烧）需要机制组合的理论支撑"}
+{"file": ".vibegame/spec/design/patterns/ui-conventions.md", "reason": "HUD / Boss 血条 / 命中反馈 / 死亡表现的默认约定"}
+{"file": ".vibegame/spec/design/patterns/boss-design.md", "reason": "深渊监工的多阶段攻击组合、前摇 telegraph 与阶段切换"}
