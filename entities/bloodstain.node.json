@@ -1,0 +1,17 @@
+{
+  "name": "Bloodstain",
+  "script": "Bloodstain",
+  "tags": ["skill_stain"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "angle": 0,
+    "length": 150,
+    "width": 40,
+    "damage": 2,
+    "tick": 0.5,
+    "duration": 3.0,
+    "source": "blood_scythe",
+    "skillCategory": "zone"
+  }
+}

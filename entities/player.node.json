@@ -1,0 +1,263 @@
+{
+  "id": "player",
+  "name": "Player",
+  "script": "Player",
+  "tags": [
+    "player"
+  ],
+  "visual": {
+    "type": "atlas",
+    "texture": "player",
+    "frame": "idle_0",
+    "width": 30,
+    "height": 43
+  },
+  "collider": {
+    "body": "dynamic",
+    "host": "separate",
+    "shape": "circle",
+    "radius": 16,
+    "gravity": false
+  },
+  "animations": {
+    "clips": {
+      "idle": {
+        "frames": [
+          "idle_0",
+          "idle_1",
+          "idle_2",
+          "idle_3"
+        ],
+        "duration": 0.6,
+        "loop": true
+      },
+      "move": {
+        "frames": [
+          "move_0",
+          "move_1",
+          "move_2",
+          "move_3"
+        ],
+        "duration": 0.4,
+        "loop": true
+      },
+      "dash": {
+        "frames": [
+          "dash_0",
+          "dash_1",
+          "dash_2",
+          "dash_3"
+        ],
+        "duration": 0.16,
+        "loop": false,
+        "onFinish": "hold"
+      },
+      "hurt": {
+        "frames": [
+          "hurt_0",
+          "hurt_1",
+          "hurt_2",
+          "hurt_3"
+        ],
+        "duration": 0.3,
+        "loop": false,
+        "onFinish": "hold"
+      },
+      "dead": {
+        "frames": [
+          "dead_0",
+          "dead_1",
+          "dead_2",
+          "dead_3"
+        ],
+        "duration": 0.6,
+        "loop": false,
+        "onFinish": "hold"
+      }
+    }
+  },
+  "animator": {
+    "defaultState": "idle",
+    "parameters": {
+      "moving": "bool",
+      "dashing": "trigger",
+      "hurt": "trigger",
+      "dead": "trigger",
+      "alive": "bool"
+    },
+    "states": {
+      "idle": {
+        "clip": "idle"
+      },
+      "move": {
+        "clip": "move"
+      },
+      "dash": {
+        "clip": "dash"
+      },
+      "hurt": {
+        "clip": "hurt"
+      },
+      "dead": {
+        "clip": "dead"
+      }
+    },
+    "transitions": [
+      {
+        "from": "idle",
+        "to": "dash",
+        "when": [
+          {
+            "trigger": "dashing"
+          }
+        ]
+      },
+      {
+        "from": "move",
+        "to": "dash",
+        "when": [
+          {
+            "trigger": "dashing"
+          }
+        ]
+      },
+      {
+        "from": "idle",
+        "to": "hurt",
+        "when": [
+          {
+            "trigger": "hurt"
+          }
+        ]
+      },
+      {
+        "from": "move",
+        "to": "hurt",
+        "when": [
+          {
+            "trigger": "hurt"
+          }
+        ]
+      },
+      {
+        "from": "dash",
+        "to": "hurt",
+        "when": [
+          {
+            "trigger": "hurt"
+          }
+        ]
+      },
+      {
+        "from": "idle",
+        "to": "dead",
+        "when": [
+          {
+            "trigger": "dead"
+          }
+        ]
+      },
+      {
+        "from": "move",
+        "to": "dead",
+        "when": [
+          {
+            "trigger": "dead"
+          }
+        ]
+      },
+      {
+        "from": "dash",
+        "to": "dead",
+        "when": [
+          {
+            "trigger": "dead"
+          }
+        ]
+      },
+      {
+        "from": "hurt",
+        "to": "dead",
+        "when": [
+          {
+            "trigger": "dead"
+          }
+        ]
+      },
+      {
+        "from": "dead",
+        "to": "idle",
+        "when": [
+          {
+            "param": "alive",
+            "eq": true
+          }
+        ]
+      },
+      {
+        "from": "dash",
+        "to": "idle",
+        "hasExitTime": true,
+        "when": [
+          {
+            "param": "moving",
+            "eq": false
+          }
+        ]
+      },
+      {
+        "from": "dash",
+        "to": "move",
+        "hasExitTime": true,
+        "when": [
+          {
+            "param": "moving",
+            "eq": true
+          }
+        ]
+      },
+      {
+        "from": "hurt",
+        "to": "idle",
+        "hasExitTime": true,
+        "when": [
+          {
+            "param": "moving",
+            "eq": false
+          }
+        ]
+      },
+      {
+        "from": "hurt",
+        "to": "move",
+        "hasExitTime": true,
+        "when": [
+          {
+            "param": "moving",
+            "eq": true
+          }
+        ]
+      },
+      {
+        "from": "idle",
+        "to": "move",
+        "when": [
+          {
+            "param": "moving",
+            "eq": true
+          }
+        ]
+      },
+      {
+        "from": "move",
+        "to": "idle",
+        "when": [
+          {
+            "param": "moving",
+            "eq": false
+          }
+        ]
+      }
+    ]
+  }
+}

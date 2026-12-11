@@ -1,16 +1,18 @@
 {
-  "name": "bounce-parkour-demo",
+  "name": "survivors-arena",
   "version": "0.1.0",
   "engine": "vibegame@0.1.0",
   "settings": {
     "width": 960,
     "height": 540,
+    "scaleMode": "FIT",
     "pixelArt": true,
-    "backgroundColor": "#9ed2ff",
+    "backgroundColor": "#c9a26b",
+    "fpsLimit": 60,
     "physics": {
       "gravity": {
         "x": 0,
-        "y": 900
+        "y": 0
       },
       "debug": false
     }
@@ -19,5 +21,10 @@
   "inputMap": "config/input-map.json",
   "manifests": [
     "assets/manifest.json"
+  ],
+  "releaseExtraRoots": [
+    "entities/",
+    "modules/",
+    "assets/audio/"
   ]
 }

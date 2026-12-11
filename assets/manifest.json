@@ -1,150 +1,563 @@
 {
-  "hero_idle": {
-    "type": "placeholder_atlas",
-    "frames": [
-      "pad0",
-      "pad1",
-      "pad2",
-      "pad3",
-      "0",
-      "1",
-      "2",
-      "3"
+  "player": {
+    "type": "atlas",
+    "path": "sprites/player_sheet.png",
+    "pivot": [
+      0.5,
+      0.5
     ],
+    "sprites": {
+      "idle_0": {
+        "bbox": [
+          0,
+          0,
+          30,
+          43
+        ]
+      },
+      "idle_1": {
+        "bbox": [
+          30,
+          0,
+          30,
+          43
+        ]
+      },
+      "idle_2": {
+        "bbox": [
+          60,
+          0,
+          30,
+          43
+        ]
+      },
+      "idle_3": {
+        "bbox": [
+          90,
+          0,
+          30,
+          43
+        ]
+      },
+      "move_0": {
+        "bbox": [
+          0,
+          43,
+          30,
+          43
+        ]
+      },
+      "move_1": {
+        "bbox": [
+          30,
+          43,
+          30,
+          43
+        ]
+      },
+      "move_2": {
+        "bbox": [
+          60,
+          43,
+          30,
+          43
+        ]
+      },
+      "move_3": {
+        "bbox": [
+          90,
+          43,
+          30,
+          43
+        ]
+      },
+      "dash_0": {
+        "bbox": [
+          0,
+          86,
+          30,
+          43
+        ]
+      },
+      "dash_1": {
+        "bbox": [
+          30,
+          86,
+          30,
+          43
+        ]
+      },
+      "dash_2": {
+        "bbox": [
+          60,
+          86,
+          30,
+          43
+        ]
+      },
+      "dash_3": {
+        "bbox": [
+          90,
+          86,
+          30,
+          43
+        ]
+      },
+      "hurt_0": {
+        "bbox": [
+          0,
+          129,
+          30,
+          43
+        ]
+      },
+      "hurt_1": {
+        "bbox": [
+          30,
+          129,
+          30,
+          43
+        ]
+      },
+      "hurt_2": {
+        "bbox": [
+          60,
+          129,
+          30,
+          43
+        ]
+      },
+      "hurt_3": {
+        "bbox": [
+          90,
+          129,
+          30,
+          43
+        ]
+      },
+      "dead_0": {
+        "bbox": [
+          0,
+          172,
+          30,
+          43
+        ]
+      },
+      "dead_1": {
+        "bbox": [
+          30,
+          172,
+          30,
+          43
+        ]
+      },
+      "dead_2": {
+        "bbox": [
+          60,
+          172,
+          30,
+          43
+        ]
+      },
+      "dead_3": {
+        "bbox": [
+          90,
+          172,
+          30,
+          43
+        ]
+      }
+    }
+  },
+  "enemy_charger": {
+    "type": "image",
+    "path": "sprites/enemy_charger.png",
     "pivot": [
       0.5,
       0.5
     ]
   },
-  "hero_run": {
-    "type": "placeholder_atlas",
-    "frames": [
-      "pad0",
-      "pad1",
-      "pad2",
-      "pad3",
-      "0",
-      "1",
-      "2",
-      "3"
-    ],
+  "enemy_circler": {
+    "type": "image",
+    "path": "sprites/enemy_circler.png",
     "pivot": [
       0.5,
       0.5
     ]
   },
-  "hero_actions": {
-    "type": "placeholder_atlas",
-    "frames": [
-      "pad0",
-      "pad1",
-      "pad2",
-      "pad3",
-      "bounce",
-      "dash",
-      "die",
-      "fall",
-      "jump"
-    ],
+  "enemy_slinger": {
+    "type": "image",
+    "path": "sprites/enemy_slinger.png",
     "pivot": [
       0.5,
       0.5
     ]
   },
-  "balloons_idle": {
-    "type": "placeholder_atlas",
-    "frames": [
-      "red",
-      "blue",
-      "gold"
-    ],
+  "enemy_bladder": {
+    "type": "image",
+    "path": "sprites/enemy_bladder.png",
     "pivot": [
       0.5,
       0.5
     ]
   },
-  "balloons_pop": {
-    "type": "placeholder_atlas",
-    "frames": [
-      "red_0",
-      "red_1",
-      "red_2",
-      "red_3",
-      "blue_0",
-      "blue_1",
-      "blue_2",
-      "blue_3",
-      "gold_0",
-      "gold_1",
-      "gold_2",
-      "gold_3"
-    ],
+  "enemy_splitter": {
+    "type": "image",
+    "path": "sprites/enemy_splitter.png",
     "pivot": [
       0.5,
       0.5
     ]
   },
-  "bg_sky": {
+  "enemy_sneak": {
+    "type": "image",
+    "path": "sprites/enemy_sneak.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "enemy_summoner": {
+    "type": "image",
+    "path": "sprites/enemy_summoner.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "enemy_shieldbearer": {
+    "type": "image",
+    "path": "sprites/enemy_shieldbearer.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "boss": {
+    "type": "atlas",
+    "path": "sprites/boss_overseer.png",
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "sprites": {
+      "phase_1": {
+        "bbox": [
+          0,
+          0,
+          64,
+          64
+        ]
+      },
+      "phase_2": {
+        "bbox": [
+          64,
+          0,
+          64,
+          64
+        ]
+      },
+      "phase_3": {
+        "bbox": [
+          128,
+          0,
+          64,
+          64
+        ]
+      }
+    }
+  },
+  "arena_semantic": {
+    "type": "tileset",
+    "tileSize": 40,
+    "path": "sprites/tileset_arena.png",
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "tiles": {
+      "sand": {
+        "index": 0,
+        "color": "#c9a26b"
+      },
+      "sand_alt": {
+        "index": 1,
+        "color": "#c09862"
+      },
+      "plaza": {
+        "index": 2,
+        "color": "#d8b57e"
+      },
+      "hollow": {
+        "index": 3,
+        "color": "#a8814f"
+      },
+      "pillar_face": {
+        "index": 4,
+        "color": "#9c7a4e",
+        "collision": true
+      },
+      "pillar_top": {
+        "index": 5,
+        "color": "#b8935f"
+      },
+      "altar_face": {
+        "index": 6,
+        "color": "#8d6f4a",
+        "collision": true
+      },
+      "altar_top": {
+        "index": 7,
+        "color": "#a98a5e"
+      },
+      "tower_face": {
+        "index": 8,
+        "color": "#a1804f",
+        "collision": true
+      },
+      "tower_top": {
+        "index": 9,
+        "color": "#bb9a63"
+      },
+      "rubble_face": {
+        "index": 10,
+        "color": "#b09063",
+        "collision": true
+      },
+      "rubble_top": {
+        "index": 11,
+        "color": "#c6a774"
+      },
+      "wall_face": {
+        "index": 12,
+        "color": "#8a6c46",
+        "collision": true
+      },
+      "wall_top": {
+        "index": 13,
+        "color": "#a3855a"
+      },
+      "well_face": {
+        "index": 14,
+        "color": "#7d6242",
+        "collision": true
+      },
+      "well_top": {
+        "index": 15,
+        "color": "#977a55"
+      },
+      "bound_face": {
+        "index": 16,
+        "color": "#6f5638",
+        "collision": true
+      },
+      "bound_top": {
+        "index": 17,
+        "color": "#8a6c48"
+      }
+    }
+  },
+  "ground_desert": {
+    "type": "image",
+    "path": "ground/desert_ground.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ground_desert_mosaic": {
+    "type": "image",
+    "path": "ground/desert_ground_mosaic.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "prop_pillar_broken": {
+    "type": "image",
+    "path": "sprites/prop_pillar_broken.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "prop_rubble_pile": {
+    "type": "image",
+    "path": "sprites/prop_rubble_pile.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "prop_ruin_wall": {
+    "type": "image",
+    "path": "sprites/prop_ruin_wall.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "fx_chain_lightning": {
+    "type": "image",
+    "path": "sprites/fx_chain_lightning.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "fx_chain_lightning_b": {
+    "type": "image",
+    "path": "sprites/fx_chain_lightning_b.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "fx_fire_ring": {
+    "type": "image",
+    "path": "sprites/fx_fire_ring.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "hp_slot": {
+    "type": "image",
+    "path": "ui/hp_slot.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "hp_bar": {
+    "type": "image",
+    "path": "ui/hp_bar.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "xp_slot": {
+    "type": "image",
+    "path": "ui/xp_slot.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "xp_bar": {
+    "type": "image",
+    "path": "ui/xp_bar.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_slot_active": {
+    "type": "image",
+    "path": "ui/ui_slot_active.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "ui_slot_passive": {
+    "type": "image",
+    "path": "ui/ui_slot_passive.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "joystick_base": {
+    "type": "image",
+    "path": "ui/joystick_base.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "dash_button": {
+    "type": "image",
+    "path": "ui/dash_button.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "rotate_hint": {
+    "type": "image",
+    "path": "ui/rotate_hint.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "rotate_button": {
+    "type": "image",
+    "path": "ui/rotate_button.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "fullscreen_button": {
+    "type": "image",
+    "path": "ui/fullscreen_button.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "berserk_badge": {
+    "type": "image",
+    "path": "ui/berserk_badge.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "quality_icon": {
+    "type": "image",
+    "path": "ui/quality_icon.png",
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "dust_puff": {
+    "type": "placeholder_image",
+    "shape": "circle",
+    "color": "#d8b57e"
+  },
+  "blade_placeholder": {
     "type": "placeholder_image",
     "shape": "rectangle",
-    "color": "#9ed2ff"
+    "color": "#d9c49a"
   },
-  "confetti": {
-    "type": "placeholder_atlas",
-    "frames": [
-      "blue_diamond",
-      "gold_star",
-      "green_triangle",
-      "orange_strip",
-      "pink_strip",
-      "purple_lozenge",
-      "red_square",
-      "white_dot"
-    ],
-    "pivot": [
-      0.5,
-      0.5
-    ]
-  },
-  "platforms": {
-    "type": "placeholder_atlas",
-    "frames": [
-      "goal",
-      "mid",
-      "start"
-    ],
-    "pivot": [
-      0.5,
-      0.5
-    ]
-  },
-  "goal_flag": {
+  "rock_placeholder": {
     "type": "placeholder_image",
-    "shape": "rectangle",
-    "color": "#ffdd00",
-    "pivot": [
-      0.5,
-      0.5
-    ]
+    "shape": "circle",
+    "color": "#6d5638"
   },
-  "cloud_a": {
+  "stinger_placeholder": {
     "type": "placeholder_image",
-    "shape": "rectangle",
-    "color": "#ffffffbb"
+    "shape": "circle",
+    "color": "#ffd66b"
   },
-  "cloud_b": {
+  "scythe_placeholder": {
     "type": "placeholder_image",
-    "shape": "rectangle",
-    "color": "#e8f4ffcc"
+    "shape": "circle",
+    "color": "#b8452f"
   },
-  "hill_back": {
+  "frost_placeholder": {
     "type": "placeholder_image",
-    "shape": "rectangle",
-    "color": "#4a8b3c"
+    "shape": "circle",
+    "color": "#bfe6f5"
   },
-  "hill_front": {
+  "sand_arc_placeholder": {
     "type": "placeholder_image",
-    "shape": "rectangle",
-    "color": "#79b356"
+    "shape": "circle",
+    "color": "#c9a26b"
   }
 }

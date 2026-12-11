@@ -1,0 +1,33 @@
+{
+  "name": "Blade",
+  "script": "Blade",
+  "tags": ["blade"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "angle": 0,
+    "damage": 6,
+    "returnDamage": 0,
+    "hitRadius": 22,
+    "orbitRadius": 90,
+    "orbitTurns": 1.2,
+    "orbitSecondsPerTurn": 0.5,
+    "orbitDuration": 0.6,
+    "mode": "fly",
+    "maxHitsPerBlade": 3,
+    "bladeSpeed": 520,
+    "flySeconds": 0.8,
+    "targetHits": 0,
+    "trailDamage": 0,
+    "trailTick": 0,
+    "trailRadius": 24,
+    "frozenMultiplier": 1,
+    "skillCategory": "projectile"
+  },
+  "visual": {
+    "type": "image",
+    "texture": "blade_placeholder",
+    "width": 16,
+    "height": 16
+  }
+}

@@ -1,0 +1,201 @@
+{
+  "passives": {
+    "swift_stride": {
+      "label": "迅捷步伐",
+      "category": "utility",
+      "icon": "stride",
+      "levels": [
+        {
+          "level": 1,
+          "values": { "moveSpeedMultiplier": 1.08 },
+          "desc": "移速 +8%。你跑得更快，但停下捡珠子的时间不会变短。"
+        },
+        {
+          "level": 2,
+          "values": { "moveSpeedMultiplier": 1.16 },
+          "desc": "移速 +16%。冲刺兽的蓄力前摇更容易被你走位甩开。"
+        },
+        {
+          "level": 3,
+          "values": { "moveSpeedMultiplier": 1.24, "knockbackImmune": "light" },
+          "desc": "移速 +24%，免疫轻微击退：普通怪撞上来不再把你推开。"
+        },
+        {
+          "level": 4,
+          "values": { "moveSpeedMultiplier": 1.32, "knockbackImmune": true },
+          "desc": "移速 +32%，完全免疫击退：任何接触伤害都不再打断你的走位。"
+        },
+        {
+          "level": 5,
+          "values": { "moveSpeedMultiplier": 1.40, "knockbackImmune": true },
+          "desc": "移速 +40%（上限），完全免疫击退。代价是你更难主动停下捡珠子。"
+        }
+      ]
+    },
+
+    "bloodline": {
+      "label": "血脉",
+      "category": "defense",
+      "icon": "blood",
+      "levels": [
+        {
+          "level": 1,
+          "values": { "maxHpBonus": 20 },
+          "desc": "最大 HP +20（100 → 120）。血量是你唯一的容错资源。"
+        },
+        {
+          "level": 2,
+          "values": { "maxHpBonus": 40 },
+          "desc": "最大 HP +40（100 → 140）。可以多扛一次爆囊的接触。"
+        },
+        {
+          "level": 3,
+          "values": { "maxHpBonus": 60 },
+          "desc": "最大 HP +60（100 → 160）。站位失误的惩罚变轻。"
+        },
+        {
+          "level": 4,
+          "values": { "maxHpBonus": 80 },
+          "desc": "最大 HP +80（100 → 180）。你开始能站着挨打而不死了。"
+        },
+        {
+          "level": 5,
+          "values": { "maxHpBonus": 100, "regenPerInterval": 4, "regenInterval": 10 },
+          "desc": "最大 HP +100（100 → 200，上限 200），并且每 10 秒回复 4 点生命。"
+        }
+      ]
+    },
+
+    "scavenging_intuition": {
+      "label": "拾荒直觉",
+      "category": "utility",
+      "icon": "scavenge",
+      "levels": [
+        {
+          "level": 1,
+          "values": { "pickupRadiusMultiplier": 1.25 },
+          "desc": "拾取范围 ×1.25（90 → 112）。经验珠更早向你飞来。"
+        },
+        {
+          "level": 2,
+          "values": { "pickupRadiusMultiplier": 1.50 },
+          "desc": "拾取范围 ×1.50（90 → 135）。不再为了最后一枚珠子在怪堆里绕路。"
+        },
+        {
+          "level": 3,
+          "values": { "pickupRadiusMultiplier": 1.75 },
+          "desc": "拾取范围 ×1.75（90 → 157）。暴露位置换效率的取舍开始松动。"
+        },
+        {
+          "level": 4,
+          "values": { "pickupRadiusMultiplier": 2.00, "extraDropChance": 0.05 },
+          "desc": "拾取范围 ×2.00（90 → 180），并且每次拾取有 5% 概率额外掉落 1 枚经验珠。"
+        },
+        {
+          "level": 5,
+          "values": { "pickupRadiusMultiplier": 2.25, "extraDropChance": 0.10 },
+          "desc": "拾取范围 ×2.25（90 → 202，上限 +125%），每次拾取有 10% 概率额外掉落 1 枚经验珠。"
+        }
+      ]
+    },
+
+    "swift_casting": {
+      "label": "迅捷施法",
+      "category": "utility",
+      "icon": "cast",
+      "levels": [
+        {
+          "level": 1,
+          "values": { "cooldownReduction": 0.06 },
+          "desc": "冷却缩减 6%。回旋刃 3.0s → 2.8s。"
+        },
+        {
+          "level": 2,
+          "values": { "cooldownReduction": 0.12 },
+          "desc": "冷却缩减 12%。回旋刃 3.0s → 2.6s。"
+        },
+        {
+          "level": 3,
+          "values": { "cooldownReduction": 0.18 },
+          "desc": "冷却缩减 18%。回旋刃 3.0s → 2.5s。"
+        },
+        {
+          "level": 4,
+          "values": { "cooldownReduction": 0.24 },
+          "desc": "冷却缩减 24%。回旋刃 3.0s → 2.3s。"
+        },
+        {
+          "level": 5,
+          "values": { "cooldownReduction": 0.30 },
+          "desc": "冷却缩减 30%（硬上限）。任何技能的冷却都不会低于 0.8s 的绝对下限。"
+        }
+      ]
+    },
+
+    "fatal_weakness": {
+      "label": "致命弱点",
+      "category": "offense",
+      "icon": "crit",
+      "levels": [
+        {
+          "level": 1,
+          "values": { "critChance": 0.08, "critMultiplier": 1.0 },
+          "desc": "暴击率 +8%。暴击只造成普通伤害，胜在稳定。"
+        },
+        {
+          "level": 2,
+          "values": { "critChance": 0.16, "critMultiplier": 1.0 },
+          "desc": "暴击率 +16%。"
+        },
+        {
+          "level": 3,
+          "values": { "critChance": 0.24, "critMultiplier": 1.8 },
+          "desc": "暴击率 +24%，暴击伤害 ×1.8。"
+        },
+        {
+          "level": 4,
+          "values": { "critChance": 0.32, "critMultiplier": 2.0 },
+          "desc": "暴击率 +32%，暴击伤害 ×2.0。"
+        },
+        {
+          "level": 5,
+          "values": { "critChance": 0.40, "critMultiplier": 2.2, "critSplashRadius": 60, "critSplashRatio": 0.30 },
+          "desc": "暴击率 +40%（上限），暴击伤害 ×2.2，并且暴击时对周围 60px 内的敌人溅射 30% 伤害。"
+        }
+      ]
+    },
+
+    "sharpening": {
+      "label": "锐化",
+      "category": "offense",
+      "icon": "sharpen",
+      "levels": [
+        {
+          "level": 1,
+          "values": { "damageBonus": 0.10 },
+          "desc": "所有伤害 +10%。"
+        },
+        {
+          "level": 2,
+          "values": { "damageBonus": 0.20 },
+          "desc": "所有伤害 +20%。"
+        },
+        {
+          "level": 3,
+          "values": { "damageBonus": 0.30 },
+          "desc": "所有伤害 +30%。"
+        },
+        {
+          "level": 4,
+          "values": { "damageBonus": 0.40 },
+          "desc": "所有伤害 +40%。"
+        },
+        {
+          "level": 5,
+          "values": { "damageBonus": 0.50 },
+          "desc": "所有伤害 +50%（上限）。再往上所有 build 都会退化成同一个 DPS 数字。"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "quality": {
+    "default": "auto",
+    "storageKey": "survivors:quality",
+    "auto": {
+      "fpsThreshold": 24,
+      "sampleSeconds": 3,
+      "maxDowngrades": 2
+    }
+  },
+  "orientation": {
+    "storageKey": "survivors:orientation",
+    "default": "landscape"
+  },
+  "run": {
+    "indexStorageKey": "survivors:runIndex"
+  },
+  "audio": {
+    "storageKey": "survivors:muted",
+    "defaultMuted": false,
+    "masterGain": 0.8,
+    "maxVoices": 12,
+    "soundsPerFrame": 3,
+    "musicGain": 0.5,
+    "bgm": {
+      "title": "audio/bgm_title.mp3",
+      "combat": "audio/bgm_combat.mp3",
+      "boss": "audio/bgm_boss.mp3",
+      "result": "audio/bgm_result.mp3"
+    }
+  }
+}

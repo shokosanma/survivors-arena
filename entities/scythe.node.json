@@ -1,0 +1,21 @@
+{
+  "name": "Scythe",
+  "script": "Scythe",
+  "tags": ["skill_scythe"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "angle": 0,
+    "mode": "swing",
+    "arcDegrees": 180,
+    "range": 150,
+    "swingSeconds": 0.3,
+    "orbitRadius": 90,
+    "orbitIndex": 0,
+    "orbitCount": 2,
+    "orbitTick": 1.0,
+    "orbitDamage": 8,
+    "source": "blood_scythe",
+    "skillCategory": "projectile"
+  }
+}

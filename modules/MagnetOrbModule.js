@@ -1,4 +1,4 @@
-import { Node } from '/engine/Node.js'
+import { Node } from '../engine/Node.js'
 
 /**
  * MagnetOrbModule — collectible orb that gravitates toward a target tag (default: player).
@@ -83,7 +83,9 @@ export default class MagnetOrbModule extends Node {
 
     if (dist < this._magnetRange) {
       this._speed = Math.min(this._maxSpeed, this._speed + this._acceleration * dt)
-      const step = this._speed * dt
+      // Never step past the target: an overshoot would let the orb orbit the
+      // target, and at a low frame rate it could tunnel straight through it.
+      const step = Math.min(this._speed * dt, dist)
       const nx = dx / dist
       const ny = dy / dist
       const newX = this.gameObject.x + nx * step

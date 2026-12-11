@@ -1,0 +1,19 @@
+{
+  "maxHp": 100,
+  "moveSpeed": 150,
+  "hollowSpeed": 90,
+  "pickupRadius": 90,
+  "colliderRadius": 16,
+  "dashDistance": 240,
+  "dashDuration": 0.16,
+  "dashInvuln": 0.30,
+  "dashCooldown": 2.2,
+  "hurtInvuln": 0.8,
+  "knockbackSpeed": 180,
+  "knockbackDuration": 0.2,
+  "runDurationSeconds": 260,
+  "visualWidth": 30,
+  "visualHeight": 43,
+  "dustTrailInterval": 0.09,
+  "dustTrailLife": 0.45
+}

@@ -1,0 +1,24 @@
+{
+  "name": "EnemyProjectile",
+  "script": "EnemyProjectile",
+  "tags": ["enemy_projectile"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "startX": 0,
+    "startY": 0,
+    "targetX": 0,
+    "targetY": 0,
+    "flightSeconds": 0.6,
+    "damage": 10,
+    "impactRadius": 28,
+    "apexHeight": 90,
+    "damageSource": "投石手的石弹"
+  },
+  "visual": {
+    "type": "image",
+    "texture": "rock_placeholder",
+    "width": 14,
+    "height": 14
+  }
+}

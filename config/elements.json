@@ -1,0 +1,40 @@
+{
+  "hud": {
+    "hpBar": { "x": 126, "y": 28, "width": 220, "height": 14, "pad": 2 },
+    "xpBar": { "x": 126, "y": 48, "width": 220, "height": 8, "pad": 1 },
+    "timer": { "x": 480, "y": 34, "ringRadius": 26, "ringStroke": 5 },
+    "activeSlots": { "count": 6, "size": 34, "gap": 6, "x": 16, "y": 474 },
+    "passiveSlots": { "count": 6, "size": 34, "gap": 6, "x": 944, "y": 474, "anchor": "right" },
+    "pauseButton": { "x": 916, "y": 24, "size": 44 },
+    "combat": {
+      "level": { "x": 8, "y": 62 },
+      "kills": { "x": 8, "y": 78 },
+      "bossBar": { "x": 480, "y": 84, "width": 360, "height": 12, "anchor": "center" },
+      "bossBerserk": { "x": 480, "y": 98 },
+      "bossPhase": { "x": 270, "y": 90 },
+      "safeZone": { "x": 480, "y": 140 },
+      "banner": { "x": 480, "y": 205, "anchor": "center" },
+      "hint": { "x": 480, "y": 120, "anchor": "center" }
+    }
+  },
+  "touch": {
+    "joystickRadius": 60,
+    "joystickDeadZone": 8,
+    "dashButtonRadius": 32,
+    "touchZoneLeftRatio": 0.5,
+    "joystickVerticalOffsetRatio": 0.25
+  },
+  "camera": {
+    "lerp": 0.12,
+    "zoomLandscape": 1,
+    "zoomPortraitDegraded": 0.8
+  },
+  "palette": {
+    "sand": "#c9a26b",
+    "sandDark": "#8a6c46",
+    "ink": "#2a1f16",
+    "parchment": "#efe0bd",
+    "accent": "#b8452f",
+    "accentDim": "#7d6a4f"
+  }
+}

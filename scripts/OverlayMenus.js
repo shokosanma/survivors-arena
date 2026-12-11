@@ -1,0 +1,616 @@
+import GameOverlayModule from '../modules/GameOverlayModule.js'
+
+const QUALITY_TIERS = [
+  { id: 'auto', label: '自动' },
+  { id: 'high', label: '高' },
+  { id: 'medium', label: '中' },
+  { id: 'low', label: '低' },
+]
+
+// Phaser scene status constants (Phaser.Scenes.CONST).
+const SCENE_STATUS = {
+  CREATING: 4,
+  RUNNING: 5,
+  PAUSED: 6,
+}
+
+export default class OverlayMenus extends GameOverlayModule {
+  ready() {
+    super.ready()
+    this._menus = new Map()
+    this._qualityPanels = new Map()
+    this._qualityButtons = new Map()
+    this._muteButtons = new Map()
+    this._deviceButtons = new Map()
+    this._resultStats = null
+    this._orientationLock = 'landscape'
+
+    for (const [id, entry] of this._menuDivs) {
+      this._menus.set(id, entry.config)
+    }
+    this._prepareMenus()
+    this._refreshDeviceButtons()
+    this._refreshQualityLabels()
+    this._refreshMuteLabels()
+    this._applyOverlayScale()
+
+    this._onEscape = (event) => this._handleEscape(event)
+    window.addEventListener('keydown', this._onEscape)
+    this._onResize = () => this._applyOverlayScale()
+    window.addEventListener('resize', this._onResize)
+  }
+
+  // === public API ===
+
+  /** Toggle the pause menu; used by the HUD pause button and the ESC key. */
+  togglePause() {
+    const manager = this.sceneTree.nodes.get('game_manager')
+    if (!manager) return
+    const state = manager.getSceneState()
+    if (state === 'combat') manager.pauseRun()
+    else if (state === 'paused') manager.resumeRun()
+  }
+
+  /** Update the settlement panel fields. */
+  updateResultFields(stats) {
+    this._resultStats = stats
+    const box = this._resultStatsBox
+    if (!box) return
+    box.innerHTML = ''
+    const rows = [
+      ['结果', stats.resultLabel || '结算'],
+      ['存活时长', `${Math.floor(stats.elapsedSeconds)} 秒`],
+      ['击杀数', String(stats.kills)],
+      ['达到等级', String(stats.level)],
+    ]
+    if (stats.xp !== undefined) rows.push(['经验', `${stats.xp} / ${stats.xpToNext ?? 0}`])
+    if (stats.maxHp !== undefined) rows.push(['剩余血量', `${Math.max(0, Math.round(stats.hp ?? 0))} / ${Math.round(stats.maxHp ?? 0)}`])
+    if (stats.pickups !== undefined) rows.push(['拾取数', String(stats.pickups)])
+    if (stats.berserkCount) rows.push(['狂暴次数', String(stats.berserkCount)])
+    if (stats.qualityTier) rows.push(['画质档位', String(stats.qualityTier)])
+    if (stats.deathCause) rows.push(['死因', stats.deathCause])
+    if (stats.modeLabel) rows.push(['模式', stats.modeLabel])
+    for (const [key, value] of rows) {
+      const row = document.createElement('div')
+      row.className = 'vg-stat-row'
+      const k = document.createElement('span')
+      k.className = 'vg-stat-key'
+      k.textContent = key
+      const v = document.createElement('span')
+      v.className = 'vg-stat-value'
+      v.textContent = value
+      row.appendChild(k)
+      row.appendChild(v)
+      box.appendChild(row)
+    }
+    this._appendBuildRows(box, stats)
+  }
+
+  /** The final build: every active skill and passive with its level. */
+  _appendBuildRows(box, stats) {
+    const skills = stats.skills || {}
+    const passives = stats.passives || {}
+    const skillEntries = Object.entries(skills)
+    const passiveEntries = Object.entries(passives)
+    if (skillEntries.length === 0 && passiveEntries.length === 0) return
+
+    const section = document.createElement('div')
+    section.className = 'vg-stat-box'
+    const title = document.createElement('div')
+    title.className = 'vg-stat-key'
+    title.textContent = '最终构筑'
+    section.appendChild(title)
+
+    const addLine = (label, entries) => {
+      const line = document.createElement('div')
+      line.className = 'vg-stat-row'
+      const k = document.createElement('span')
+      k.className = 'vg-stat-key'
+      k.textContent = label
+      const v = document.createElement('span')
+      v.className = 'vg-stat-value'
+      v.textContent = entries.map(([id, lv]) => `${id} ${lv}`).join('  ')
+      line.appendChild(k)
+      line.appendChild(v)
+      section.appendChild(line)
+    }
+    if (skillEntries.length > 0) addLine('主动技能', skillEntries)
+    if (passiveEntries.length > 0) addLine('被动词条', passiveEntries)
+    box.appendChild(section)
+  }
+
+  // === internals ===
+
+  /**
+   * Only one menu may be visible at a time. The base module's showMenu()
+   * leaves other menus on screen, so two panels would stack up and the
+   * pause menu would linger behind the portrait mask.
+   */
+  showMenu(id) {
+    for (const [otherId, entry] of this._menuDivs) {
+      if (otherId === id) continue
+      entry.div.style.display = 'none'
+    }
+    super.showMenu(id)
+    this._syncPauseState()
+  }
+
+  /**
+   * Hide one menu (or all). The base implementation resumes the game
+   * unconditionally; here the game only resumes once no menu is left open.
+   */
+  hideMenu(id) {
+    if (id === undefined) {
+      for (const [, entry] of this._menuDivs) entry.div.style.display = 'none'
+    } else {
+      const entry = this._menuDivs.get(id)
+      if (!entry) return
+      entry.div.style.display = 'none'
+    }
+    this._syncPauseState()
+  }
+
+  /** Freeze the game while a pausesGame menu is open, resume it otherwise. */
+  _syncPauseState() {
+    const visible = []
+    for (const entry of this._menuDivs.values()) {
+      if (entry.div.style.display !== 'none') visible.push(entry.config)
+    }
+    const shouldPause = visible.length > 0 && visible.every((cfg) => cfg.pausesGame)
+    if (shouldPause) {
+      this._pauseGame()
+    } else {
+      this._resumeGame()
+    }
+  }
+
+  /**
+   * Freeze the Phaser scene.
+   *
+   * The base module calls `scene.scene.pause()`, but `scene.scene` is the
+   * ScenePlugin and its pause/resume are *queued* operations: they only run
+   * on the next SceneManager update. Under runtime control the game loop is
+   * stepped by the test harness, so a queued pause could stay pending
+   * forever and the world would keep running behind the menu. The Systems
+   * API (`scene.sys.pause()` / `scene.sys.resume()`) applies immediately.
+   */
+  _pauseGame() {
+    this.sceneTree.running = false
+    const sys = this.scene?.sys
+    if (!sys) return
+    const status = sys.settings.status
+    if (status === SCENE_STATUS.PAUSED) return
+    if (status === SCENE_STATUS.CREATING) {
+      // Phaser overwrites the status with RUNNING right after create()
+      // returns, so the pause has to wait for that moment. The state is
+      // recomputed then: the menu may have been closed again in between.
+      this.scene.events.once('create', () => this._syncPauseState())
+      return
+    }
+    this._pauseSceneNow()
+  }
+
+  /** Unfreeze the Phaser scene. */
+  _resumeGame() {
+    this.sceneTree.running = true
+    const sys = this.scene?.sys
+    if (!sys) return
+    if (sys.settings.status === SCENE_STATUS.RUNNING) return
+    sys.resume()
+  }
+
+  _pauseSceneNow() {
+    // engine/boot.js flips sceneTree.running back to true after the scene
+    // finished loading, so the flag has to be re-asserted here.
+    this.sceneTree.running = false
+    const sys = this.scene?.sys
+    if (!sys) return
+    const status = sys.settings.status
+    if (status !== SCENE_STATUS.RUNNING && status !== SCENE_STATUS.CREATING) return
+    sys.pause()
+  }
+
+  _prepareMenus() {
+    for (const [id, config] of this._menus) {
+      const outer = this._menuDivs.get(id).div
+      const panel = outer.firstElementChild
+      this._skin(id, outer, panel)
+
+      const buttons = Array.from(panel.querySelectorAll('button'))
+      if (buttons.length) {
+        const list = document.createElement('div')
+        list.className = 'vg-menu-list'
+        buttons.forEach((button) => list.appendChild(button))
+        panel.appendChild(list)
+        this._buttonsFor(id, buttons)
+      }
+
+      if (id === 'title') this._buildDriftLayer(outer, panel)
+      if (id === 'result') this._buildResultStats(panel)
+      if (id === 'portrait') this._buildPortraitHint(panel)
+      if (config.buttons?.some((b) => b.action === 'openQuality')) this._buildQualityPanel(id, panel)
+      this._decorateDeviceButtons(id, panel)
+    }
+  }
+
+  /**
+   * The portrait mask needs a recognizable "rotate your device" pictogram,
+   * not just a line of text (PRD 3.2.1).
+   */
+  _buildPortraitHint(panel) {
+    const icon = document.createElement('img')
+    icon.className = 'vg-portrait-hint'
+    icon.alt = ''
+    icon.src = this.sceneTree.ui.assetUrl('rotate_hint')
+    icon.style.width = '72px'
+    icon.style.height = '72px'
+    icon.style.display = 'block'
+    icon.style.margin = '0 auto 6px'
+    icon.style.imageRendering = 'pixelated'
+    const subtitle = panel.querySelector('p')
+    if (subtitle) subtitle.parentElement.insertBefore(icon, subtitle.nextSibling)
+    else panel.insertBefore(icon, panel.firstChild)
+  }
+
+  /** Title / pause buttons for rotation and fullscreen carry their own icon. */
+  _decorateDeviceButtons(menuId, panel) {
+    const icons = { rotateScreen: 'rotate_button', toggleFullscreen: 'fullscreen_button' }
+    for (const button of panel.querySelectorAll('button[data-action]')) {
+      const key = icons[button.dataset.action]
+      if (!key) continue
+      const img = document.createElement('img')
+      img.alt = ''
+      img.src = this.sceneTree.ui.assetUrl(key)
+      img.style.width = '20px'
+      img.style.height = '20px'
+      img.style.imageRendering = 'pixelated'
+      img.style.marginRight = '8px'
+      img.style.verticalAlign = 'middle'
+      button.insertBefore(img, button.firstChild)
+    }
+  }
+
+  _buttonsFor(menuId, buttons) {
+    const map = {}
+    for (const button of buttons) {
+      const action = button.dataset.action
+      if (!action) continue
+      map[action] = button
+      if (action === 'openQuality') this._qualityButtons.set(menuId, button)
+      if (action === 'toggleMute') this._muteButtons.set(menuId, button)
+      if (action === 'rotateScreen' || action === 'toggleFullscreen') {
+        this._deviceButtons.set(`${menuId}:${action}`, button)
+      }
+    }
+  }
+
+  _skin(menuId, outer, panel) {
+    outer.style.background = 'rgba(16,11,7,0.80)'
+    outer.style.backdropFilter = 'blur(1px)'
+    panel.style.background = 'linear-gradient(180deg, #3d2c1e 0%, #241a12 100%)'
+    panel.style.border = '2px solid #8a6c46'
+    panel.style.borderRadius = '6px'
+    panel.style.color = '#efe0bd'
+    panel.style.boxShadow = '0 10px 30px rgba(0,0,0,0.55)'
+    panel.style.height = 'auto'
+    panel.style.minHeight = '260px'
+    panel.style.maxHeight = '92%'
+    panel.style.overflowY = 'auto'
+
+    const title = panel.querySelector('h2')
+    if (title) {
+      title.style.color = '#efe0bd'
+      title.style.fontSize = '20px'
+      title.style.letterSpacing = '4px'
+      title.style.textShadow = '0 2px 0 rgba(0,0,0,0.6)'
+    }
+    const subtitle = panel.querySelector('p')
+    if (subtitle) {
+      subtitle.style.color = '#c9b58c'
+      subtitle.style.fontSize = '10px'
+      subtitle.style.lineHeight = '1.8'
+      subtitle.style.textAlign = 'center'
+    }
+    for (const button of panel.querySelectorAll('button')) this._styleButton(button)
+  }
+
+  /**
+   * Every button in an overlay gets the same thumb sized box: the quality
+   * sub-panel is built after _skin() runs, so it has to style its own
+   * buttons (PRD 3.2.9: every overlay button is at least 44px tall).
+   */
+  _styleButton(button) {
+    button.style.width = '240px'
+    button.style.height = '46px'
+    button.style.minHeight = '44px'
+    button.style.background = '#4a3826'
+    button.style.border = '1px solid #8a6c46'
+    button.style.borderRadius = '4px'
+    button.style.color = '#efe0bd'
+    button.style.fontSize = '11px'
+    button.style.fontFamily = '"Press Start 2P", ui-monospace, monospace'
+    button.style.letterSpacing = '1px'
+    button.style.cursor = 'pointer'
+    button.style.display = 'block'
+    button.style.marginBottom = '6px'
+  }
+
+  /** Title background: a real sideways drifting silhouette band (CSS keyframes). */
+  _buildDriftLayer(outer, panel) {
+    const drift = document.createElement('div')
+    drift.className = 'vg-drift'
+    const strip = document.createElement('div')
+    strip.className = 'vg-drift-strip'
+    drift.appendChild(strip)
+    outer.insertBefore(drift, panel)
+    panel.style.position = 'relative'
+    panel.style.zIndex = '1'
+  }
+
+  _buildResultStats(panel) {
+    const box = document.createElement('div')
+    box.className = 'vg-stat-box'
+    panel.appendChild(box)
+    this._resultStatsBox = box
+  }
+
+  _buildQualityPanel(menuId, panel) {
+    const box = document.createElement('div')
+    box.className = 'vg-quality-panel'
+    box.style.display = 'none'
+
+    const head = document.createElement('div')
+    head.className = 'vg-quality-head'
+    const icon = document.createElement('img')
+    icon.alt = ''
+    icon.src = this.sceneTree.ui.assetUrl('quality_icon')
+    icon.style.width = '28px'
+    icon.style.height = '28px'
+    icon.style.imageRendering = 'pixelated'
+    const label = document.createElement('span')
+    label.textContent = '画质档位'
+    label.style.fontSize = '10px'
+    label.style.color = '#c9b58c'
+    head.appendChild(icon)
+    head.appendChild(label)
+    head.style.display = 'flex'
+    head.style.alignItems = 'center'
+    head.style.justifyContent = 'center'
+    head.style.gap = '8px'
+    head.style.marginBottom = '8px'
+    box.appendChild(head)
+
+    for (const tier of QUALITY_TIERS) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = `画质 · ${tier.label}`
+      button.dataset.action = `quality:${tier.id}`
+      button.dataset.qualityTier = tier.id
+      this._styleButton(button)
+      box.appendChild(button)
+    }
+    const back = document.createElement('button')
+    back.type = 'button'
+    back.textContent = '返回'
+    back.dataset.action = 'closeQuality'
+    this._styleButton(back)
+    box.appendChild(back)
+
+    panel.appendChild(box)
+    this._qualityPanels.set(menuId, box)
+  }
+
+  _setQualityPanelOpen(menuId, open) {
+    const box = this._qualityPanels.get(menuId)
+    if (!box) return
+    const list = box.parentElement?.querySelector('.vg-menu-list')
+    box.style.display = open ? 'flex' : 'none'
+    if (list) list.style.display = open ? 'none' : 'flex'
+    if (open) box.style.flexDirection = 'column'
+  }
+
+  _refreshQualityLabels() {
+    const manager = this.sceneTree.nodes.get('game_manager')
+    const tier = manager?.getQualityTier?.() || 'auto'
+    const label = QUALITY_TIERS.find((t) => t.id === tier)?.label || tier
+    for (const button of this._qualityButtons.values()) {
+      button.textContent = `画质档位 · ${label}`
+    }
+    for (const box of this._qualityPanels.values()) {
+      for (const button of box.querySelectorAll('button[data-quality-tier]')) {
+        button.style.background = button.dataset.qualityTier === tier ? '#6b5334' : '#4a3826'
+        button.style.borderColor = button.dataset.qualityTier === tier ? '#efe0bd' : '#8a6c46'
+      }
+    }
+  }
+
+  /** The mute button shows the current state of the audio layer. */
+  _refreshMuteLabels() {
+    const audio = this.sceneTree?.nodes?.get('audio_manager')
+    const muted = !!audio?.muted
+    for (const button of this._muteButtons.values()) {
+      button.textContent = muted ? '音效 · 关' : '音效 · 开'
+      button.dataset.muted = muted ? '1' : '0'
+    }
+  }
+
+  // === device capabilities ===
+
+  _orientationSupported() {
+    return !!(window.screen?.orientation && typeof window.screen.orientation.lock === 'function')
+  }
+
+  _fullscreenSupported() {
+    return typeof document.documentElement?.requestFullscreen === 'function'
+  }
+
+  _refreshDeviceButtons() {
+    for (const [key, button] of this._deviceButtons) {
+      const action = key.split(':')[1]
+      const supported = action === 'rotateScreen' ? this._orientationSupported() : this._fullscreenSupported()
+      button.disabled = !supported
+      button.style.opacity = supported ? '1' : '0.45'
+      button.style.cursor = supported ? 'pointer' : 'not-allowed'
+      const reason = action === 'rotateScreen'
+        ? '此浏览器不支持方向锁定，请手动旋转设备'
+        : '此浏览器不支持网页全屏'
+      this._setReason(button, supported ? '' : reason)
+    }
+  }
+
+  _setReason(button, text) {
+    let reason = button.nextElementSibling
+    if (!reason || !reason.classList.contains('vg-button-reason')) {
+      reason = document.createElement('div')
+      reason.className = 'vg-button-reason'
+      button.parentElement?.insertBefore(reason, button.nextSibling)
+    }
+    reason.textContent = text
+    reason.style.display = text ? 'block' : 'none'
+  }
+
+  async _toggleOrientationLock() {
+    if (!this._orientationSupported()) {
+      this._setReason(this._deviceButtons.get('title:rotateScreen') || this._deviceButtons.get('pause:rotateScreen'), '此浏览器不支持方向锁定，请手动旋转设备')
+      return
+    }
+    const target = this._orientationLock === 'landscape' ? 'portrait' : 'landscape'
+    try {
+      await window.screen.orientation.lock(target)
+      this._orientationLock = target
+    } catch {
+      for (const button of this._deviceButtons.values()) {
+        if (button.dataset.action === 'rotateScreen') {
+          this._setReason(button, '无法锁定方向，请手动旋转设备')
+        }
+      }
+    }
+  }
+
+  async _toggleFullscreen() {
+    if (!this._fullscreenSupported()) return
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen()
+      } else {
+        await document.documentElement.requestFullscreen()
+      }
+    } catch {
+      for (const button of this._deviceButtons.values()) {
+        if (button.dataset.action === 'toggleFullscreen') {
+          this._setReason(button, '全屏请求被拒绝，请手动全屏')
+        }
+      }
+    }
+  }
+
+  // === input ===
+
+  _handleEscape(event) {
+    if (event.key !== 'Escape') return
+    const manager = this.sceneTree.nodes.get('game_manager')
+    if (!manager) return
+    const state = manager.getSceneState()
+    if (state === 'combat') {
+      event.preventDefault()
+      manager.pauseRun()
+    } else if (state === 'paused') {
+      event.preventDefault()
+      manager.resumeRun()
+    }
+  }
+
+  _handleAction(menuId, action) {
+    if (typeof action === 'function') return action(this)
+    // Every menu button makes a click noise.
+    this.sceneTree?.nodes?.get('audio_manager')?.play?.('ui')
+    const manager = this.sceneTree.nodes.get('game_manager')
+    switch (action) {
+      case 'startRun':
+        return manager?.startRun?.()
+      case 'resume':
+        return manager?.resumeRun?.()
+      case 'restartRun':
+        return manager?.restartRun?.()
+      case 'retreatResult':
+        return manager?.endRun?.('retreat')
+      case 'backToTitle':
+        return manager?.backToTitle?.()
+      case 'rotateScreen':
+        return this._toggleOrientationLock()
+      case 'toggleFullscreen':
+        return this._toggleFullscreen()
+      case 'openQuality':
+        return this._setQualityPanelOpen(menuId, true)
+      case 'closeQuality':
+        return this._setQualityPanelOpen(menuId, false)
+      case 'toggleMute': {
+        const audio = this.sceneTree?.nodes?.get('audio_manager')
+        audio?.toggleMuted?.()
+        this._refreshMuteLabels()
+        return
+      }
+      case 'enterPortraitDegraded':
+        return manager?.enterPortraitDegraded?.()
+      default:
+        if (typeof action === 'string' && action.startsWith('quality:')) {
+          const tier = action.slice('quality:'.length)
+          manager?.setQualityTier?.(tier)
+          this._refreshQualityLabels()
+          return
+        }
+        return super._handleAction(menuId, action)
+    }
+  }
+
+  _makeButton(menuId, btn) {
+    const button = super._makeButton(menuId, btn)
+    if (typeof btn.action === 'string') {
+      button.dataset.action = btn.action
+    }
+    if (btn.label) button.dataset.label = btn.label
+    return button
+  }
+
+  runtimeState() {
+    const base = super.runtimeState()
+    return {
+      ...base,
+      qualityPanelOpen: [...this._qualityPanels.values()].some((box) => box.style.display !== 'none'),
+      orientationLock: this._orientationLock,
+      orientationSupported: this._orientationSupported(),
+      fullscreenSupported: this._fullscreenSupported(),
+      resultStats: this._resultStats,
+    }
+  }
+
+  destroy() {
+    window.removeEventListener('keydown', this._onEscape)
+    window.removeEventListener('resize', this._onResize)
+    super.destroy()
+  }
+
+  /**
+   * The overlay module lays its panels out in device pixels. Scale every menu
+   * to the logical 960x540 surface so the menu matches the HUD metrics.
+   */
+  _applyOverlayScale() {
+    const container = this._container
+    if (!container) return
+    const rect = container.getBoundingClientRect()
+    const logicalW = Number(this.scene?.game?.config?.width) || 960
+    const logicalH = Number(this.scene?.game?.config?.height) || 540
+    if (rect.width <= 0 || rect.height <= 0) return
+    const scale = Math.min(rect.width / logicalW, rect.height / logicalH)
+    for (const entry of this._menuDivs.values()) {
+      const outer = entry.div
+      outer.style.inset = 'auto'
+      outer.style.left = '0px'
+      outer.style.top = '0px'
+      outer.style.width = `${logicalW}px`
+      outer.style.height = `${logicalH}px`
+      outer.style.transformOrigin = '0 0'
+      outer.style.transform = `scale(${scale})`
+    }
+  }
+}

@@ -1,35 +1,189 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vibegame</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>深渊狩猎 · Survivors Arena</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #000; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    html, body { height: 100%; }
+    body {
+      background: #12100c;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      font-family: "Press Start 2P", ui-monospace, monospace;
+    }
+    /* 4:3 letterbox frame; the 16:9 canvas is centred inside it. */
+    #game-frame {
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+      background: #c9a26b;
+      box-shadow: 0 0 40px rgba(0,0,0,0.6);
+    }
     #game-container { position: relative; }
     #game-container canvas { display: block; }
+
+    /* --- overlay skin (GameOverlayModule restyles its own inline styles) --- */
+    .vg-menu-list { display:flex; flex-direction:column; gap:10px; align-items:center; width:100%; }
+    .vg-stat-box { display:flex; flex-direction:column; gap:6px; width:100%; margin:10px 0 14px; }
+    .vg-stat-row {
+      display:flex; justify-content:space-between; width:100%;
+      font-size:9px; color:#c9b58c; letter-spacing:1px;
+    }
+    .vg-stat-value { color:#efe0bd; }
+    .vg-button-reason {
+      width:240px; font-size:7px; line-height:1.7; color:#e0a870;
+      text-align:center; margin:-6px 0 2px;
+    }
+    .vg-quality-panel { display:none; flex-direction:column; gap:10px; align-items:center; width:100%; }
+
+    /* --- upgrade choice skin (UpgradeChoiceModule renders .up-* markup) ---
+       The overlay is mounted into #game-container, which is position:relative,
+       so everything here is absolute inside the 960x540 logical frame.
+       No vw/vh, no position:fixed. */
+    #upgrade-overlay {
+      position:absolute; inset:0; z-index:40;
+      background:rgba(14,10,6,0.86);
+      display:flex; align-items:center; justify-content:center;
+    }
+    .up-stage { text-align:center; }
+    .up-header { margin-bottom:18px; }
+    .up-eyebrow { font-size:8px; letter-spacing:3px; color:#e0a870; margin-bottom:8px; }
+    .up-title {
+      font-size:20px; letter-spacing:4px; color:#efe0bd; margin-bottom:8px;
+      text-shadow:0 2px 0 rgba(0,0,0,0.9);
+    }
+    .up-subtitle { font-size:9px; line-height:1.7; color:#c9b58c; margin-bottom:0; }
+    .up-cards { display:flex; gap:14px; justify-content:center; margin-bottom:18px; }
+    .up-card {
+      width:180px; min-height:150px; padding:14px 12px 12px;
+      background:linear-gradient(180deg,#2a1f16 0%,#1d160f 100%);
+      border:2px solid #5a4c38; cursor:pointer; color:#ddd;
+      transition:transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+      position:relative; overflow:hidden; text-align:left;
+      font-family:"Press Start 2P", ui-monospace, monospace;
+      pointer-events:auto;
+    }
+    .up-card:hover {
+      transform:translateY(-6px); border-color:#e0a870;
+      box-shadow:0 0 18px rgba(224,168,112,0.45);
+    }
+    /* Card band: offense = blood red, defense = sand green, utility = dune blue,
+       skill = bone gold, passive = violet. */
+    .up-card[data-cat="offense"] .up-card-band { background:#b8452f; }
+    .up-card[data-cat="defense"] .up-card-band { background:#6f8f52; }
+    .up-card[data-cat="utility"] .up-card-band { background:#4f7fb8; }
+    .up-card[data-cat="skill"] .up-card-band { background:#d9b45c; }
+    .up-card[data-cat="passive"] .up-card-band { background:#8a6cb8; }
+    .up-card-band { height:5px; position:absolute; top:0; left:0; right:0; }
+    .up-card-icon { color:#e0a870; margin:12px 0 8px; font-size:18px; line-height:1; }
+    .up-card-icon svg { width:22px; height:22px; }
+    .up-card-label {
+      font-size:11px; line-height:1.5; color:#efe0bd; margin-bottom:8px;
+      word-break:break-all;
+    }
+    .up-card-desc { font-size:8px; line-height:1.8; color:#c9b58c; word-break:break-word; }
+    .up-card-key { margin-top:12px; }
+    .up-card-key span {
+      display:inline-block; width:20px; height:20px; line-height:20px;
+      border:1px solid #5a4c38; font-size:9px; color:#c9b58c; text-align:center;
+    }
+    .up-footer { font-size:8px; line-height:1.8; color:#8a7a63; }
+    .up-footer kbd { border:1px solid #5a4c38; padding:1px 5px; color:#c9b58c; }
+    .up-card.is-active { border-color:#efe0bd; box-shadow:0 0 16px rgba(239,224,189,0.55); }
+
+    /* --- title background: a real sideways drifting silhouette band --- */
+    .vg-drift { position:absolute; inset:0; overflow:hidden; z-index:0; }
+    .vg-drift-strip {
+      position:absolute; left:-50%; top:0; width:200%; height:100%;
+      background-image:
+        linear-gradient(180deg, rgba(201,162,107,0.00) 0%, rgba(201,162,107,0.18) 55%, rgba(201,162,107,0.34) 100%),
+        repeating-linear-gradient(90deg,
+          rgba(74,56,38,0.92) 0 58px, rgba(74,56,38,0) 58px 132px,
+          rgba(56,42,28,0.92) 132px 168px, rgba(56,42,28,0) 168px 288px,
+          rgba(92,70,47,0.88) 288px 330px, rgba(92,70,47,0) 330px 462px);
+      background-size: 100% 100%, 462px 38%;
+      background-position: 0 0, 0 bottom;
+      background-repeat: no-repeat, repeat-x;
+      animation: vg-drift-scroll 26s linear infinite;
+      will-change: transform;
+    }
+    @keyframes vg-drift-scroll {
+      from { transform: translate3d(0, 0, 0); }
+      to   { transform: translate3d(-462px, 0, 0); }
+    }
   </style>
   <!-- crossorigin="anonymous" lets the browser surface full stack traces from
        Phaser instead of collapsing them into "Script error." (CORS rule for
        cross-origin scripts). Without it, runtime errors thrown inside Phaser
        are unobservable, which has caused multi-agent misdiagnosis. -->
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js" crossorigin="anonymous"></script>
-  <script>window.__APP_CONFIG__ = window.__APP_CONFIG__ || { appBasePath: '', apiBaseUrl: '' }</script>
+  <!-- appBasePath is intentionally left undefined here. A deployment server
+       may inject it (see .vibegame/spec/engine/deployment.md); when it does
+       not, the boot entry derives it from the page URL so the game also runs
+       as a plain static site under a sub-path, with no custom server. -->
+  <script>window.__APP_CONFIG__ = window.__APP_CONFIG__ || { apiBaseUrl: '' }</script>
 </head>
 <body>
-  <div id="game-container"></div>
+  <div id="game-frame">
+    <div id="game-container"></div>
+  </div>
 
   <script type="module">
     // Keep engine boot unconditional.
     // UI may gate gameplay, but must not bypass or replace boot.
     const cfg = window.__APP_CONFIG__ || {}
+    if (cfg.appBasePath === undefined) {
+      let p = new URL(document.baseURI).pathname
+      // "/dir/index.html" -> "/dir" ; "/dir" stays "/dir" (treated as a directory)
+      if (!p.endsWith('/') && p.slice(p.lastIndexOf('/') + 1).includes('.')) {
+        p = p.slice(0, p.lastIndexOf('/') + 1)
+      }
+      cfg.appBasePath = p.replace(/\/+$/, '')
+    }
     const base = String(cfg.appBasePath || '').replace(/\/+$/, '')
+
+    const frame = document.getElementById('game-frame')
+    const container = document.getElementById('game-container')
+
+    // Logical resolution is fixed at 960x540; the DOM only provides the box.
+    // Sizes are computed in JS pixels - no vw/vh, no position:fixed.
+    function layout() {
+      const availW = document.documentElement.clientWidth
+      const availH = document.documentElement.clientHeight
+      const portrait = document.body.classList.contains('portrait-degrade')
+      let frameW, frameH, canvasW, canvasH
+      if (portrait) {
+        frameW = Math.max(160, Math.min(availW, availH * 4 / 3))
+        frameH = frameW * 3 / 4
+        canvasW = frameW
+        canvasH = frameW * 9 / 16
+      } else {
+        frameW = Math.max(160, Math.min(availW, availH * 16 / 9))
+        frameH = frameW * 9 / 16
+        canvasW = frameW
+        canvasH = frameH
+      }
+      frame.style.width = `${frameW}px`
+      frame.style.height = `${frameH}px`
+      container.style.width = `${canvasW}px`
+      container.style.height = `${canvasH}px`
+    }
+
+    window.__vibegameSetPortraitMode = (enabled) => {
+      document.body.classList.toggle('portrait-degrade', !!enabled)
+      layout()
+    }
+
+    window.addEventListener('resize', layout)
+    window.addEventListener('orientationchange', layout)
+    layout()
+
     const { boot } = await import(`${base}/engine/boot.js`)
-    boot(document.getElementById('game-container'))
+    boot(container)
   </script>
 </body>
 </html>

@@ -1,0 +1,41 @@
+{
+  "seed": 20261109,
+  "seedNote": "战斗随机（暴击 / 卡池 / 掉落 / 敌方 AI 分叉）的种子。每一局开始时用 seed + 局号重新播种，同一颗种子可以复现同一局。",
+  "xpCurve": {
+    "base": 20,
+    "step": 15,
+    "formula": "xpToNext(n) = base + step * (n - 1)"
+  },
+
+  "orbValue": 5,
+  "maxOrbs": 120,
+  "orbLifetimeSeconds": 25,
+  "orbPickupRadiusBase": 90,
+
+  "dropTable": {
+    "charger": { "dropCount": 1, "orbValue": 5 },
+    "circler": { "dropCount": 1, "orbValue": 5 },
+    "slinger": { "dropCount": 1, "orbValue": 6 },
+    "bladder": { "dropCount": 1, "orbValue": 5 },
+    "splitter": { "dropCount": 1, "orbValue": 4 },
+    "sneak": { "dropCount": 1, "orbValue": 6 },
+    "summoner": { "dropCount": 1, "orbValue": 8 },
+    "shieldbearer": { "dropCount": 1, "orbValue": 10 },
+    "boss": { "dropCount": 0, "orbValue": 0 }
+  },
+
+  "extraDropChance": {
+    "source": "passive:scavenging_intuition",
+    "note": "拾取经验珠时按词条等级的概率额外掉落 1 枚经验珠；概率值在 config/passives.json 内定义。"
+  },
+
+  "upgradeCardPool": {
+    "choiceCount": 3,
+    "skillPoolSize": 6,
+    "passivePoolSize": 6,
+    "guaranteedNewSkillUpgrades": 3,
+    "guaranteeNote": "前 3 次升级必定至少出现 1 个新解锁的主动技能（卡面标记 NEW）。"
+  },
+
+  "levelUpBanner": "升级了"
+}

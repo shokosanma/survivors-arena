@@ -1,0 +1,21 @@
+{
+  "name": "NovaRing",
+  "script": "NovaRing",
+  "tags": ["skill_nova"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "radius": 130,
+    "outerRadius": 0,
+    "damage": 8,
+    "outerDamage": 0,
+    "knockback": 90,
+    "outerKnockback": 0,
+    "slow": 0,
+    "slowDuration": 0,
+    "freeze": 0,
+    "expandSeconds": 0.35,
+    "source": "frost_nova",
+    "skillCategory": "projectile"
+  }
+}

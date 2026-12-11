@@ -1,0 +1,28 @@
+{
+  "name": "ScorchField",
+  "script": "ScorchField",
+  "tags": ["skill_field"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "mode": "field",
+    "radius": 120,
+    "duration": 3.0,
+    "tick": 0.5,
+    "damage": 3,
+    "burnDuration": 2.0,
+    "follows": false,
+    "followSpeedThreshold": 40,
+    "followLerp": 12,
+    "lingerSeconds": 0.6,
+    "slow": 0,
+    "pull": false,
+    "pillarRadius": 60,
+    "pullPerTick": 90,
+    "stackBonusPerLayer": 0.5,
+    "emberDuration": 0,
+    "emberDamage": 0,
+    "emberTick": 0.5,
+    "skillCategory": "zone"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "XpOrb",
+  "script": "XpOrb",
+  "tags": ["xp_orb"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "value": 5,
+    "pickupTag": "xp_orb",
+    "targetTag": "player",
+    "magnetRange": 90,
+    "maxSpeed": 620,
+    "acceleration": 900,
+    "visual": {
+      "type": "circle",
+      "radius": 6,
+      "color": 16769499,
+      "glowRadius": 10,
+      "glowColor": 65535,
+      "glowAlpha": 0.35
+    }
+  }
+}

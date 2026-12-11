@@ -1,0 +1,20 @@
+{
+  "name": "EnemyHazard",
+  "script": "EnemyHazard",
+  "tags": ["enemy_hazard"],
+  "config": {
+    "shape": "circle",
+    "x": 0,
+    "y": 0,
+    "radius": 200,
+    "width": 60,
+    "length": 800,
+    "axisX": 0,
+    "axisY": 1,
+    "damage": 0,
+    "telegraphSeconds": 1,
+    "activeSeconds": 1,
+    "pushSpeed": 0,
+    "damageSource": "深渊监工的杀招"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "high": {
+    "particleScale": 1,
+    "glowScale": 1,
+    "shadowEnabled": true,
+    "shakeScale": 1,
+    "renderScale": 1
+  },
+  "medium": {
+    "particleScale": 0.5,
+    "glowScale": 0.5,
+    "shadowEnabled": true,
+    "shakeScale": 0.5,
+    "renderScale": 0.8
+  },
+  "low": {
+    "particleScale": 0.2,
+    "glowScale": 0.25,
+    "shadowEnabled": false,
+    "shakeScale": 0.2,
+    "renderScale": 0.6
+  }
+}

@@ -1,144 +1,385 @@
 {
   "name": "Main",
   "root": {
-    "name": "Root",
-    "script": "StageManager",
-    "config": {
-      "startStage": "stage1",
-      "clearDelayMs": 1500,
-      "stompConfettiCount": 8,
-      "goalConfettiCount": 32,
-      "worldBoundsUp": 1000,
-      "worldBoundsDown": 4000
-    },
+    "name": "GameManager",
+    "id": "game_manager",
+    "script": "GameManager",
+    "config": {},
     "children": [
       {
-        "name": "Background",
+        "name": "Arena",
+        "id": "arena",
+        "script": "TileMap",
+        "tags": [
+          "arena"
+        ],
+        "config": {
+          "tileset": "arena_semantic",
+          "tileSize": 40
+        }
+      },
+      {
+        "name": "ArenaBuilder",
+        "id": "arena_builder",
+        "script": "ArenaBuilder",
+        "tags": [
+          "arenaBuilder"
+        ],
+        "config": {}
+      },
+      {
+        "name": "TouchControls",
+        "id": "touch_controls",
+        "script": "TouchControls",
+        "tags": [
+          "touch-controls"
+        ],
+        "config": {}
+      },
+      {
+        "name": "Player",
+        "id": "player",
+        "src": "entities/player.node.json"
+      },
+      {
+        "name": "DustTrail",
+        "id": "dust_trail",
+        "script": "DustTrail",
+        "tags": [
+          "dust-trail"
+        ],
+        "config": {}
+      },
+      {
+        "name": "HUD",
+        "id": "hud",
+        "script": "HUD",
+        "tags": [
+          "hud"
+        ],
+        "config": {},
         "children": [
           {
-            "name": "Sky",
-            "script": "ParallaxModule",
+            "name": "HpBar",
+            "id": "hp_bar",
+            "script": "StatusBarModule",
+            "tags": [
+              "hpBar",
+              "statusBar"
+            ],
             "config": {
-              "texture": "bg_sky",
-              "x": 0,
-              "y": 0,
-              "width": 960,
-              "height": 540,
-              "scrollFactorX": 0,
-              "scrollFactorY": 0,
-              "depth": -100
+              "x": 126,
+              "y": 28,
+              "scale": 1,
+              "slot": "hp_slot",
+              "bar": "hp_bar",
+              "bbox": {
+                "x": 2,
+                "y": 2,
+                "w": 216,
+                "h": 10
+              },
+              "slotSize": {
+                "width": 220,
+                "height": 14
+              },
+              "leftRate": 1
             }
           },
           {
-            "name": "CloudA",
-            "script": "ParallaxModule",
+            "name": "XpBar",
+            "id": "xp_bar",
+            "script": "StatusBarModule",
+            "tags": [
+              "xpBar",
+              "statusBar"
+            ],
             "config": {
-              "texture": "cloud_a",
-              "x": 0,
-              "y": 110,
-              "width": 4000,
-              "height": 159,
-              "scrollFactorX": 0.3,
-              "depth": -45,
-              "driftX": 12
-            }
-          },
-          {
-            "name": "CloudB",
-            "script": "ParallaxModule",
-            "config": {
-              "texture": "cloud_b",
-              "x": 0,
-              "y": 60,
-              "width": 4000,
-              "height": 202,
-              "scrollFactorX": 0.3,
-              "depth": -45,
-              "driftX": 18
-            }
-          },
-          {
-            "name": "HillsBack",
-            "script": "ParallaxModule",
-            "config": {
-              "texture": "hill_back",
-              "x": 0,
-              "y": 360,
-              "width": 4000,
-              "height": 229,
-              "scrollFactorX": 0.2,
-              "depth": -50
-            }
-          },
-          {
-            "name": "HillsFront",
-            "script": "ParallaxModule",
-            "config": {
-              "texture": "hill_front",
-              "x": 0,
-              "y": 330,
-              "width": 4000,
-              "height": 275,
-              "scrollFactorX": 0.4,
-              "depth": -40
+              "x": 126,
+              "y": 48,
+              "scale": 1,
+              "slot": "xp_slot",
+              "bar": "xp_bar",
+              "bbox": {
+                "x": 2,
+                "y": 1,
+                "w": 216,
+                "h": 6
+              },
+              "slotSize": {
+                "width": 220,
+                "height": 8
+              },
+              "leftRate": 0
             }
           }
         ]
       },
       {
-        "name": "StageHost",
+        "name": "Overlay",
+        "id": "overlay",
+        "script": "OverlayMenus",
         "tags": [
-          "stage-host"
-        ]
+          "overlay"
+        ],
+        "config": {
+          "menus": [
+            {
+              "id": "title",
+              "title": "深渊狩猎",
+              "subtitle": "连续战场 · 活下来",
+              "pausesGame": true,
+              "buttons": [
+                {
+                  "label": "开始狩猎",
+                  "action": "startRun"
+                },
+                {
+                  "label": "旋转屏幕",
+                  "action": "rotateScreen"
+                },
+                {
+                  "label": "全屏",
+                  "action": "toggleFullscreen"
+                },
+                {
+                  "label": "画质档位",
+                  "action": "openQuality"
+                }
+              ]
+            },
+            {
+              "id": "pause",
+              "title": "暂停",
+              "subtitle": "战场已冻结",
+              "pausesGame": true,
+              "buttons": [
+                {
+                  "label": "继续",
+                  "action": "resume"
+                },
+                {
+                  "label": "重新开始",
+                  "action": "restartRun"
+                },
+                {
+                  "label": "撤退并结算",
+                  "action": "retreatResult"
+                },
+                {
+                  "label": "画质档位",
+                  "action": "openQuality"
+                },
+                {
+                  "label": "音效 · 开",
+                  "action": "toggleMute"
+                },
+                {
+                  "label": "旋转屏幕",
+                  "action": "rotateScreen"
+                },
+                {
+                  "label": "全屏",
+                  "action": "toggleFullscreen"
+                },
+                {
+                  "label": "返回标题",
+                  "action": "backToTitle"
+                }
+              ]
+            },
+            {
+              "id": "result",
+              "title": "结算",
+              "pausesGame": true,
+              "buttons": [
+                {
+                  "label": "再来一局",
+                  "action": "restartRun"
+                },
+                {
+                  "label": "返回标题",
+                  "action": "backToTitle"
+                }
+              ]
+            },
+            {
+              "id": "portrait",
+              "title": "请横持设备",
+              "subtitle": "横屏可见完整战场",
+              "pausesGame": true,
+              "buttons": [
+                {
+                  "label": "仍要竖屏游玩",
+                  "action": "enterPortraitDegraded"
+                },
+                {
+                  "label": "旋转屏幕",
+                  "action": "rotateScreen"
+                }
+              ]
+            }
+          ],
+          "style": {
+            "fontFamily": "\"Press Start 2P\", ui-monospace, monospace",
+            "titleColor": "#efe0bd",
+            "panelWidth": 320,
+            "panelHeight": 420
+          }
+        }
       },
       {
-        "name": "Hud",
-        "script": "Hud"
+        "name": "QualityManager",
+        "id": "quality_manager",
+        "script": "QualityManager",
+        "tags": [
+          "quality"
+        ],
+        "config": {}
       },
       {
-        "name": "_HeroTemplate",
-        "src": "entities/hero.node.json",
-        "enabled": false
+        "name": "AudioManager",
+        "id": "audio_manager",
+        "script": "AudioManager",
+        "tags": [
+          "audio"
+        ],
+        "config": {}
       },
       {
-        "name": "_BalloonRedTemplate",
-        "src": "entities/balloon-red.node.json",
-        "enabled": false
+        "name": "CameraRig",
+        "id": "camera_rig",
+        "script": "CameraRig",
+        "tags": [
+          "camera-rig"
+        ],
+        "config": {}
       },
       {
-        "name": "_BalloonBlueTemplate",
-        "src": "entities/balloon-blue.node.json",
-        "enabled": false
+        "name": "WaveDirector",
+        "id": "wave_director",
+        "script": "WaveDirector",
+        "tags": [
+          "wave-director"
+        ],
+        "config": {}
       },
       {
-        "name": "_BalloonGoldTemplate",
-        "src": "entities/balloon-gold.node.json",
-        "enabled": false
+        "name": "Progression",
+        "id": "progression",
+        "script": "Progression",
+        "tags": [
+          "progression"
+        ],
+        "config": {}
       },
       {
-        "name": "_StartPlatformTemplate",
-        "src": "entities/start-platform.node.json",
-        "enabled": false
+        "name": "BuildState",
+        "id": "build_state",
+        "script": "BuildState",
+        "tags": [
+          "build-state"
+        ],
+        "config": {}
       },
       {
-        "name": "_GoalPlatformTemplate",
-        "src": "entities/goal-platform.node.json",
-        "enabled": false
+        "name": "SkillSystem",
+        "id": "skill_system",
+        "script": "SkillSystem",
+        "tags": [
+          "skill-system"
+        ],
+        "config": {}
       },
       {
-        "name": "_MidPlatformTemplate",
-        "src": "entities/mid-platform.node.json",
-        "enabled": false
+        "name": "UpgradeChoice",
+        "id": "upgrade_choice",
+        "script": "UpgradeChoice",
+        "tags": [
+          "upgrade-choice"
+        ],
+        "config": {
+          "mountSelector": "#game-container",
+          "choiceCount": 3,
+          "strings": {
+            "eyebrow": "升级",
+            "title": "选择强化",
+            "subtitle": "三选一 · 选定后继续战斗",
+            "footer": "按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 或点击卡牌确认"
+          }
+        }
       },
       {
-        "name": "_GoalFlagTemplate",
-        "src": "entities/goal-flag.node.json",
-        "enabled": false
+        "name": "EnemyTemplate",
+        "src": "entities/enemy.node.json",
+        "enabled": false,
+        "tags": []
       },
       {
-        "name": "_ConfettiTemplate",
-        "src": "entities/fx/confetti.node.json",
-        "enabled": false
+        "name": "BossTemplate",
+        "src": "entities/boss.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "XpOrbTemplate",
+        "src": "entities/xp_orb.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "BladeTemplate",
+        "src": "entities/blade.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "EnemyProjectileTemplate",
+        "src": "entities/enemy_projectile.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "EnemyHazardTemplate",
+        "src": "entities/enemy_hazard.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "ChainArcTemplate",
+        "src": "entities/chain_arc.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "ScorchFieldTemplate",
+        "src": "entities/scorch_field.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "StingerTemplate",
+        "src": "entities/stinger.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "NovaRingTemplate",
+        "src": "entities/nova_ring.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "ScytheTemplate",
+        "src": "entities/scythe.node.json",
+        "enabled": false,
+        "tags": []
+      },
+      {
+        "name": "BloodstainTemplate",
+        "src": "entities/bloodstain.node.json",
+        "enabled": false,
+        "tags": []
       }
     ]
   }

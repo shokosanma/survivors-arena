@@ -1,0 +1,826 @@
+{
+  "skills": {
+    "returning_blades": {
+      "label": "回旋刃",
+      "category": "offense",
+      "placeholder": false,
+      "icon": "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\"><path d=\"M2 8h4v2H2zM10 8h4v2h-4zM7 3h2v10H7z\"/></svg>",
+      "targeting": "nearest",
+      "searchRadius": 420,
+      "levels": [
+        {
+          "level": 1,
+          "params": {
+            "cooldown": 3.0,
+            "damage": 6,
+            "hitRadius": 22,
+            "bladeCount": 2,
+            "orbitRadius": 90,
+            "orbitTurns": 1.2,
+            "orbitSecondsPerTurn": 0.5,
+            "orbitDuration": 0.6,
+            "mode": "fly",
+            "maxHitsPerBlade": 3,
+            "bladeSpeed": 520,
+            "flySeconds": 0.8,
+            "targetHits": 0,
+            "trailDamage": 0,
+            "trailTick": 0,
+            "trailRadius": 24,
+            "returnDamage": 0,
+            "trailMaxPoints": 240
+          },
+          "desc": "2 把刀绕你转 1.2 圈后沿切线飞出，飞行中每把刀最多命中 3 次；每次命中造成 6 点伤害（普通怪 HP 的 20%）。冷却 3.0s。"
+        },
+        {
+          "level": 2,
+          "params": {
+            "cooldown": 2.8,
+            "damage": 6,
+            "hitRadius": 22,
+            "bladeCount": 3,
+            "orbitRadius": 90,
+            "orbitTurns": 1.2,
+            "orbitSecondsPerTurn": 0.5,
+            "orbitDuration": 0.6,
+            "mode": "fly",
+            "maxHitsPerBlade": 3,
+            "bladeSpeed": 520,
+            "flySeconds": 0.8,
+            "targetHits": 0,
+            "trailDamage": 0,
+            "trailTick": 0,
+            "trailRadius": 24,
+            "returnDamage": 0,
+            "trailMaxPoints": 240
+          },
+          "desc": "刀数 2 → 3，环绕密度提高；每次命中仍是 6 点伤害，冷却 3.0s → 2.8s。"
+        },
+        {
+          "level": 3,
+          "params": {
+            "cooldown": 2.6,
+            "damage": 6,
+            "hitRadius": 22,
+            "bladeCount": 3,
+            "orbitRadius": 100,
+            "orbitTurns": 4,
+            "orbitSecondsPerTurn": 0.5,
+            "orbitDuration": 4.0,
+            "mode": "orbit",
+            "maxHitsPerBlade": 99,
+            "bladeSpeed": 520,
+            "flySeconds": 0.8,
+            "targetHits": 4,
+            "trailDamage": 0,
+            "trailTick": 0,
+            "trailRadius": 24,
+            "returnDamage": 0,
+            "trailMaxPoints": 240
+          },
+          "desc": "刀不再飞出：改为持续环绕，直到累计命中 4 个目标或持续 4s 后才消散。覆盖时长从约 1.5s 提升到 4s。"
+        },
+        {
+          "level": 4,
+          "params": {
+            "cooldown": 2.4,
+            "damage": 6,
+            "hitRadius": 22,
+            "bladeCount": 3,
+            "orbitRadius": 100,
+            "orbitTurns": 1.2,
+            "orbitSecondsPerTurn": 0.5,
+            "orbitDuration": 0.6,
+            "mode": "return",
+            "maxHitsPerBlade": 3,
+            "bladeSpeed": 520,
+            "flySeconds": 0.6,
+            "targetHits": 0,
+            "trailDamage": 0,
+            "trailTick": 0,
+            "trailRadius": 24,
+            "returnDamage": 4,
+            "trailMaxPoints": 240
+          },
+          "desc": "刀飞出后返回玩家，返回途中构成第二段判定（可再次命中，返回段伤害 4）。"
+        },
+        {
+          "level": 5,
+          "params": {
+            "cooldown": 2.2,
+            "damage": 6,
+            "hitRadius": 22,
+            "bladeCount": 4,
+            "orbitRadius": 100,
+            "orbitTurns": 4,
+            "orbitSecondsPerTurn": 0.5,
+            "orbitDuration": 4.0,
+            "mode": "orbit",
+            "maxHitsPerBlade": 99,
+            "bladeSpeed": 520,
+            "flySeconds": 0.8,
+            "targetHits": 4,
+            "trailDamage": 2,
+            "trailTick": 0.4,
+            "trailRadius": 24,
+            "returnDamage": 0,
+            "trailMaxPoints": 240
+          },
+          "desc": "刀在环绕时留下轨迹，轨迹上的敌人每 0.4s 受到 2 点伤害；刀数 4。"
+        }
+      ]
+    },
+    "chain_lightning": {
+      "label": "链式闪电",
+      "category": "offense",
+      "placeholder": false,
+      "icon": "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\"><path d=\"M8 1l3 5-3 2 3 3-3 4-1-4-3 1 2-4z\"/></svg>",
+      "targeting": "nearest",
+      "searchRadius": 420,
+      "levels": [
+        {
+          "level": 1,
+          "params": {
+            "cooldown": 4.0,
+            "damage": 9,
+            "chainCount": 3,
+            "decay": 0.75,
+            "chainRange": 180,
+            "preferMarked": "tie",
+            "arcDamage": 0,
+            "arcTick": 0.5,
+            "arcDuration": 2.5,
+            "arcWidth": 6
+          },
+          "desc": "首发 + 弹射 3 次，每跳衰减 25%（9 → 6.75 → 5.1）。冷却 4.0s。"
+        },
+        {
+          "level": 2,
+          "params": {
+            "cooldown": 4.0,
+            "damage": 9,
+            "chainCount": 4,
+            "decay": 0.75,
+            "chainRange": 180,
+            "preferMarked": "tie",
+            "arcDamage": 0,
+            "arcTick": 0.5,
+            "arcDuration": 2.5,
+            "arcWidth": 6
+          },
+          "desc": "弹射次数 3 → 4。"
+        },
+        {
+          "level": 3,
+          "params": {
+            "cooldown": 4.0,
+            "damage": 9,
+            "chainCount": 4,
+            "decay": 1.0,
+            "chainRange": 180,
+            "preferMarked": "tie",
+            "arcDamage": 0,
+            "arcTick": 0.5,
+            "arcDuration": 2.5,
+            "arcWidth": 6
+          },
+          "desc": "取消伤害衰减：每一跳都是满伤 9。"
+        },
+        {
+          "level": 4,
+          "params": {
+            "cooldown": 4.0,
+            "damage": 9,
+            "chainCount": 4,
+            "decay": 1.0,
+            "chainRange": 260,
+            "preferMarked": "force",
+            "arcDamage": 0,
+            "arcTick": 0.5,
+            "arcDuration": 2.5,
+            "arcWidth": 6
+          },
+          "desc": "弹射距离 180 → 260，并强制优先跳向被引燃 / 被冻结的敌人。"
+        },
+        {
+          "level": 5,
+          "params": {
+            "cooldown": 4.0,
+            "damage": 9,
+            "chainCount": 4,
+            "decay": 1.0,
+            "chainRange": 260,
+            "preferMarked": "force",
+            "arcDamage": 4,
+            "arcTick": 0.5,
+            "arcDuration": 2.5,
+            "arcWidth": 6
+          },
+          "desc": "链中敌人之间生成持续雷弧，弧上敌人每 0.5s 受到电击伤害。"
+        }
+      ]
+    },
+    "scorching_field": {
+      "label": "灼热领域",
+      "category": "offense",
+      "placeholder": false,
+      "icon": "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\"><path d=\"M6 2h4v3H6zM4 6h8v3H4zM2 10h12v3H2z\"/></svg>",
+      "targeting": "self",
+      "searchRadius": 0,
+      "levels": [
+        {
+          "level": 1,
+          "params": {
+            "cooldown": 5.0,
+            "damage": 3,
+            "radius": 120,
+            "duration": 3.0,
+            "tick": 0.5,
+            "follows": false,
+            "burnDuration": 2.0,
+            "followSpeedThreshold": 40,
+            "followLerp": 12,
+            "lingerSeconds": 0.6,
+            "slow": 0,
+            "pull": false,
+            "pillarRadius": 60,
+            "pullPerTick": 90,
+            "stackBonusPerLayer": 0.5,
+            "emberDuration": 0,
+            "emberDamage": 0,
+            "emberTick": 0.5
+          },
+          "desc": "静态地面领域，半径 120，持续 3.0s，每 0.5s 造成 3 点伤害。"
+        },
+        {
+          "level": 2,
+          "params": {
+            "cooldown": 5.0,
+            "damage": 3,
+            "radius": 120,
+            "duration": 3.0,
+            "tick": 0.5,
+            "follows": true,
+            "burnDuration": 2.0,
+            "followSpeedThreshold": 40,
+            "followLerp": 12,
+            "lingerSeconds": 0.6,
+            "slow": 0,
+            "pull": false,
+            "pillarRadius": 60,
+            "pullPerTick": 90,
+            "stackBonusPerLayer": 0.5,
+            "emberDuration": 0,
+            "emberDamage": 0,
+            "emberTick": 0.5
+          },
+          "desc": "领域跟随玩家移动：核心质变，把「停下来输出」改造成「拖着火走」。"
+        },
+        {
+          "level": 3,
+          "params": {
+            "cooldown": 5.0,
+            "damage": 3,
+            "radius": 170,
+            "duration": 3.0,
+            "tick": 0.5,
+            "follows": true,
+            "burnDuration": 2.0,
+            "followSpeedThreshold": 40,
+            "followLerp": 12,
+            "lingerSeconds": 0.6,
+            "slow": 0,
+            "pull": false,
+            "pillarRadius": 60,
+            "pullPerTick": 90,
+            "stackBonusPerLayer": 0.5,
+            "emberDuration": 4.0,
+            "emberDamage": 2,
+            "emberTick": 0.5
+          },
+          "desc": "半径 120 → 170，且领域熄灭后留下 4s 的余火地面。"
+        },
+        {
+          "level": 4,
+          "params": {
+            "cooldown": 5.0,
+            "damage": 3,
+            "radius": 170,
+            "duration": 3.0,
+            "tick": 0.5,
+            "follows": true,
+            "burnDuration": 2.0,
+            "followSpeedThreshold": 40,
+            "followLerp": 12,
+            "lingerSeconds": 0.6,
+            "slow": 0.4,
+            "pull": false,
+            "pillarRadius": 60,
+            "pullPerTick": 90,
+            "stackBonusPerLayer": 0.5,
+            "emberDuration": 4.0,
+            "emberDamage": 2,
+            "emberTick": 0.5
+          },
+          "desc": "领域内敌人移速 -40%（灼烧减速）。"
+        },
+        {
+          "level": 5,
+          "params": {
+            "cooldown": 5.0,
+            "damage": 5,
+            "radius": 170,
+            "duration": 3.0,
+            "tick": 0.5,
+            "follows": true,
+            "burnDuration": 2.0,
+            "followSpeedThreshold": 40,
+            "followLerp": 12,
+            "lingerSeconds": 0.6,
+            "slow": 0.4,
+            "pull": true,
+            "pillarRadius": 60,
+            "pullPerTick": 90,
+            "stackBonusPerLayer": 0.5,
+            "emberDuration": 4.0,
+            "emberDamage": 2,
+            "emberTick": 0.5
+          },
+          "desc": "领域中心生成上升火柱，把敌人向中心拉扯；重叠敌人按层数受到递增伤害。"
+        }
+      ]
+    },
+    "stinger_swarm": {
+      "label": "追猎蜂群",
+      "category": "offense",
+      "placeholder": false,
+      "icon": "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\"><path d=\"M4 4h2v2H4zM10 4h2v2h-2zM7 7h2v2H7zM4 10h2v2H4zM10 10h2v2h-2z\"/></svg>",
+      "targeting": "nearest",
+      "searchRadius": 520,
+      "levels": [
+        {
+          "level": 1,
+          "params": {
+            "cooldown": 1.2,
+            "damage": 4,
+            "swarmCount": 2,
+            "blastRadius": 40,
+            "blastDamageRatio": 0,
+            "beeSpeed": 420,
+            "hitCooldown": 0,
+            "spreadDegrees": 0,
+            "targeting": "nearest",
+            "killRefund": 0,
+            "splitCount": 0,
+            "splitDamage": 2,
+            "splitDepth": 2,
+            "splitSpeedMultiplier": 1.6,
+            "beeRadius": 8
+          },
+          "desc": "每轮发射 2 只追踪蜂，命中后爆炸（半径 40），每只 4 点伤害。"
+        },
+        {
+          "level": 2,
+          "params": {
+            "cooldown": 1.2,
+            "damage": 4,
+            "swarmCount": 3,
+            "blastRadius": 40,
+            "blastDamageRatio": 0,
+            "beeSpeed": 420,
+            "hitCooldown": 0,
+            "spreadDegrees": 0,
+            "targeting": "nearest",
+            "killRefund": 0,
+            "splitCount": 0,
+            "splitDamage": 2,
+            "splitDepth": 2,
+            "splitSpeedMultiplier": 1.6,
+            "beeRadius": 8
+          },
+          "desc": "蜂数 2 → 3。"
+        },
+        {
+          "level": 3,
+          "params": {
+            "cooldown": 1.2,
+            "damage": 4,
+            "swarmCount": 3,
+            "blastRadius": 40,
+            "blastDamageRatio": 0,
+            "beeSpeed": 420,
+            "hitCooldown": 0.3,
+            "spreadDegrees": 24,
+            "targeting": "nearest",
+            "killRefund": 0,
+            "splitCount": 0,
+            "splitDamage": 2,
+            "splitDepth": 2,
+            "splitSpeedMultiplier": 1.6,
+            "beeRadius": 8
+          },
+          "desc": "蜂改为扇形错开飞行，并对同一目标有 0.3s 命中冷却。"
+        },
+        {
+          "level": 4,
+          "params": {
+            "cooldown": 1.2,
+            "damage": 4,
+            "swarmCount": 3,
+            "blastRadius": 40,
+            "blastDamageRatio": 0,
+            "beeSpeed": 420,
+            "hitCooldown": 0.3,
+            "spreadDegrees": 24,
+            "targeting": "lowestHp",
+            "killRefund": 0.5,
+            "splitCount": 0,
+            "splitDamage": 2,
+            "splitDepth": 2,
+            "splitSpeedMultiplier": 1.6,
+            "beeRadius": 8
+          },
+          "desc": "锁定最低血量目标（补刀），且每次击杀返还 0.5s 冷却。"
+        },
+        {
+          "level": 5,
+          "params": {
+            "cooldown": 1.2,
+            "damage": 4,
+            "swarmCount": 3,
+            "blastRadius": 40,
+            "blastDamageRatio": 0,
+            "beeSpeed": 420,
+            "hitCooldown": 0.3,
+            "spreadDegrees": 24,
+            "targeting": "lowestHp",
+            "killRefund": 0.5,
+            "splitCount": 2,
+            "splitDamage": 2,
+            "splitDepth": 2,
+            "splitSpeedMultiplier": 1.6,
+            "beeRadius": 8
+          },
+          "desc": "蜂命中后分裂成 2 只小蜂（伤害减半、速度更快）。"
+        }
+      ]
+    },
+    "frost_nova": {
+      "label": "冰封新星",
+      "category": "offense",
+      "placeholder": false,
+      "icon": "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\"><path d=\"M7 1h2v14H7zM1 7h14v2H1zM3 3l2 1-1 2-2-1zM11 3l2 1-1 2-2-1zM3 10l2-1 1 2-2 1zM11 10l2-1 1 2-2 1z\"/></svg>",
+      "targeting": "self",
+      "searchRadius": 0,
+      "levels": [
+        {
+          "level": 1,
+          "params": {
+            "cooldown": 6.0,
+            "damage": 8,
+            "radius": 130,
+            "knockback": 90,
+            "outerDamage": 0,
+            "outerRadius": 0,
+            "outerKnockback": 0,
+            "freeze": 0,
+            "shatter": 0,
+            "shatterRadius": 60,
+            "expandSeconds": 0.35,
+            "stationaryTrigger": 0,
+            "stationarySpeedThreshold": 10,
+            "slow": 0,
+            "slowDuration": 2.0
+          },
+          "desc": "单层环形冲击波，半径 130，一次性判定 8 点伤害 + 击退 90。"
+        },
+        {
+          "level": 2,
+          "params": {
+            "cooldown": 6.0,
+            "damage": 8,
+            "radius": 130,
+            "knockback": 90,
+            "outerDamage": 4,
+            "outerRadius": 180,
+            "outerKnockback": 0,
+            "freeze": 0,
+            "shatter": 0,
+            "shatterRadius": 60,
+            "expandSeconds": 0.35,
+            "stationaryTrigger": 0,
+            "stationarySpeedThreshold": 10,
+            "slow": 0.4,
+            "slowDuration": 2.0
+          },
+          "desc": "变为双环：内环高伤强击退，外环低伤减速。"
+        },
+        {
+          "level": 3,
+          "params": {
+            "cooldown": 6.0,
+            "damage": 8,
+            "radius": 180,
+            "knockback": 90,
+            "outerDamage": 4,
+            "outerRadius": 230,
+            "outerKnockback": 0,
+            "freeze": 1.0,
+            "shatter": 0,
+            "shatterRadius": 60,
+            "expandSeconds": 0.35,
+            "stationaryTrigger": 0,
+            "stationarySpeedThreshold": 10,
+            "slow": 0.4,
+            "slowDuration": 2.0
+          },
+          "desc": "被击中的敌人冻结 1.0s（定身），半径 130 → 180。"
+        },
+        {
+          "level": 4,
+          "params": {
+            "cooldown": 6.0,
+            "damage": 8,
+            "radius": 180,
+            "knockback": 90,
+            "outerDamage": 4,
+            "outerRadius": 230,
+            "outerKnockback": 0,
+            "freeze": 1.0,
+            "shatter": 6,
+            "shatterRadius": 60,
+            "expandSeconds": 0.35,
+            "stationaryTrigger": 0,
+            "stationarySpeedThreshold": 10,
+            "slow": 0.4,
+            "slowDuration": 2.0
+          },
+          "desc": "冻结的敌人死亡时爆开碎冰，对周围造成 6 点伤害。"
+        },
+        {
+          "level": 5,
+          "params": {
+            "cooldown": 6.0,
+            "damage": 8,
+            "radius": 270,
+            "knockback": 90,
+            "outerDamage": 4,
+            "outerRadius": 320,
+            "outerKnockback": 0,
+            "freeze": 1.0,
+            "shatter": 6,
+            "shatterRadius": 60,
+            "expandSeconds": 0.35,
+            "stationaryTrigger": 0.5,
+            "stationarySpeedThreshold": 10,
+            "slow": 0.4,
+            "slowDuration": 2.0
+          },
+          "desc": "玩家静止超过 0.5s 时提前触发新星，且半径 +50%（奖励站桩）。"
+        }
+      ]
+    },
+    "blood_scythe": {
+      "label": "血镰",
+      "category": "offense",
+      "placeholder": false,
+      "icon": "<svg viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" fill=\"currentColor\"><path d=\"M12 1c-5 1-8 5-8 10l2 2C9 11 12 7 14 4z\"/></svg>",
+      "targeting": "nearest",
+      "searchRadius": 500,
+      "levels": [
+        {
+          "level": 1,
+          "params": {
+            "cooldown": 4.5,
+            "damage": 12,
+            "range": 150,
+            "arcDegrees": 120,
+            "pierce": 1,
+            "mode": "swing",
+            "bloodstain": 0,
+            "bloodstainDuration": 3.0,
+            "bloodstainTick": 0.5,
+            "bloodstainWidth": 40,
+            "orbit": false,
+            "orbitCount": 0,
+            "orbitRadius": 90,
+            "orbitDamage": 8,
+            "orbitTick": 1.0,
+            "killRefresh": false,
+            "swingSeconds": 0.3
+          },
+          "desc": "120° 扇形挥砍，射程 150，穿透 1 个目标后停止，每次 12 点伤害。"
+        },
+        {
+          "level": 2,
+          "params": {
+            "cooldown": 4.5,
+            "damage": 12,
+            "range": 150,
+            "arcDegrees": 180,
+            "pierce": 1,
+            "mode": "swing",
+            "bloodstain": 0,
+            "bloodstainDuration": 3.0,
+            "bloodstainTick": 0.5,
+            "bloodstainWidth": 40,
+            "orbit": false,
+            "orbitCount": 0,
+            "orbitRadius": 90,
+            "orbitDamage": 8,
+            "orbitTick": 1.0,
+            "killRefresh": false,
+            "swingSeconds": 0.3
+          },
+          "desc": "扇形 120° → 180°（半圆）。"
+        },
+        {
+          "level": 3,
+          "params": {
+            "cooldown": 4.5,
+            "damage": 12,
+            "range": 150,
+            "arcDegrees": 180,
+            "pierce": 99,
+            "mode": "swing",
+            "bloodstain": 2,
+            "bloodstainDuration": 3.0,
+            "bloodstainTick": 0.5,
+            "bloodstainWidth": 40,
+            "orbit": false,
+            "orbitCount": 0,
+            "orbitRadius": 90,
+            "orbitDamage": 8,
+            "orbitTick": 1.0,
+            "killRefresh": false,
+            "swingSeconds": 0.3
+          },
+          "desc": "不再因命中而停止，完全穿透；挥过的路径留下一道血痕。"
+        },
+        {
+          "level": 4,
+          "params": {
+            "cooldown": 4.5,
+            "damage": 8,
+            "range": 150,
+            "arcDegrees": 180,
+            "pierce": 99,
+            "mode": "orbit",
+            "bloodstain": 2,
+            "bloodstainDuration": 3.0,
+            "bloodstainTick": 0.5,
+            "bloodstainWidth": 40,
+            "orbit": true,
+            "orbitCount": 2,
+            "orbitRadius": 90,
+            "orbitDamage": 8,
+            "orbitTick": 1.0,
+            "killRefresh": false,
+            "swingSeconds": 0.3
+          },
+          "desc": "血镰变为贴身双镰：两把镰在身侧持续环绕（半径 90），每 1.0s 判定一次。"
+        },
+        {
+          "level": 5,
+          "params": {
+            "cooldown": 4.5,
+            "damage": 12,
+            "range": 150,
+            "arcDegrees": 180,
+            "pierce": 99,
+            "mode": "hybrid",
+            "bloodstain": 2,
+            "bloodstainDuration": 3.0,
+            "bloodstainTick": 0.5,
+            "bloodstainWidth": 40,
+            "orbit": true,
+            "orbitCount": 2,
+            "orbitRadius": 90,
+            "orbitDamage": 8,
+            "orbitTick": 1.0,
+            "killRefresh": true,
+            "swingSeconds": 0.3
+          },
+          "desc": "击杀敌人立即刷新血镰冷却（斩杀流：清场越快，镰越快）。"
+        }
+      ]
+    }
+  },
+  "synergies": [
+    {
+      "id": "thermal_shatter",
+      "enabled": true,
+      "requires": [
+        {
+          "skill": "scorching_field",
+          "level": 1
+        },
+        {
+          "skill": "frost_nova",
+          "level": 1
+        }
+      ],
+      "value": 1.5,
+      "effect": "被冻结的敌人受到火焰伤害 ×1.5（热裂）"
+    },
+    {
+      "id": "swarm_scythe_refund",
+      "enabled": true,
+      "requires": [
+        {
+          "skill": "stinger_swarm",
+          "level": 1
+        },
+        {
+          "skill": "blood_scythe",
+          "level": 1
+        }
+      ],
+      "value": 0.5,
+      "effect": "血镰斩杀 → 蜂群返还 0.5s 冷却"
+    },
+    {
+      "id": "ember_chain",
+      "enabled": true,
+      "requires": [
+        {
+          "skill": "chain_lightning",
+          "level": 4
+        },
+        {
+          "skill": "scorching_field",
+          "level": 1
+        }
+      ],
+      "value": 60,
+      "effect": "链电跳向燃烧目标时弹射距离 +60"
+    },
+    {
+      "id": "frozen_blade",
+      "enabled": true,
+      "requires": [
+        {
+          "skill": "returning_blades",
+          "level": 1
+        },
+        {
+          "skill": "frost_nova",
+          "level": 3
+        }
+      ],
+      "value": 1.25,
+      "effect": "回旋刃对冻结目标伤害 ×1.25"
+    },
+    {
+      "id": "pillar_stake",
+      "enabled": true,
+      "requires": [
+        {
+          "skill": "scorching_field",
+          "level": 5
+        },
+        {
+          "skill": "frost_nova",
+          "level": 5
+        }
+      ],
+      "value": 1,
+      "effect": "冻结目标免疫火柱拉扯，留在柱心持续叠层"
+    },
+    {
+      "id": "swarm_chain",
+      "enabled": true,
+      "requires": [
+        {
+          "skill": "stinger_swarm",
+          "level": 1
+        },
+        {
+          "skill": "chain_lightning",
+          "level": 1
+        }
+      ],
+      "value": 1,
+      "effect": "链电弹射次数 +1"
+    }
+  ],
+  "limits": {
+    "platform": {
+      "mobile": {
+        "projectile": 60,
+        "zone": 30,
+        "total": 90
+      },
+      "desktop": {
+        "projectile": 120,
+        "zone": 60,
+        "total": 180
+      },
+      "portraitDegraded": {
+        "projectile": 40,
+        "zone": 20,
+        "total": 60
+      }
+    }
+  }
+}

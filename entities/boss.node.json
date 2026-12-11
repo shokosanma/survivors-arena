@@ -1,0 +1,26 @@
+{
+  "name": "Boss",
+  "script": "BossEnemy",
+  "tags": [
+    "enemy",
+    "boss"
+  ],
+  "config": {
+    "type": "boss"
+  },
+  "visual": {
+    "type": "atlas",
+    "texture": "boss",
+    "frame": "phase_1",
+    "width": 64,
+    "height": 64
+  },
+  "collider": {
+    "body": "dynamic",
+    "host": "separate",
+    "shape": "circle",
+    "radius": 32,
+    "gravity": false,
+    "worldBounds": true
+  }
+}

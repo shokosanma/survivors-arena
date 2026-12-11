@@ -1,0 +1,575 @@
+import { Node } from '../engine/Node.js'
+import { loadJson } from './ConfigStore.js'
+import { seedRandom } from './random.js'
+
+export default class GameManager extends Node {
+  async ready() {
+    this.playerCfg = await loadJson('config/player.json')
+    this.arenaCfg = await loadJson('config/arena.json')
+    this.elements = await loadJson('config/elements.json')
+    this.settings = await loadJson('config/settings.json')
+    this.progressionCfg = await loadJson('config/progression.json')
+
+    this.arena = this.getChild('Arena')
+    this.arenaBuilder = this.getChild('ArenaBuilder')
+    this.touch = this.getChild('TouchControls')
+    this.player = this.getChild('Player')
+    this.hud = this.getChild('HUD')
+    this.overlay = this.getChild('Overlay')
+    this.quality = this.getChild('QualityManager')
+    this.audio = this.getChild('AudioManager')
+    this.rig = this.getChild('CameraRig')
+    this.director = this.getChild('WaveDirector')
+    this.progression = this.getChild('Progression')
+    this.build = this.getChild('BuildState')
+    this.skillSystem = this.getChild('SkillSystem')
+    this.upgradeChoice = this.getChild('UpgradeChoice')
+
+    this._state = 'title'
+    this._orientationMode = 'landscape'
+    this._pausedByBlur = false
+    this._countdownTimer = null
+    // A test can pin the seed of the next run (see debugSetRunSeed).
+    this._pinnedSeed = null
+    // Where the portrait mask should return to when the player rotates back.
+    this._maskReturnState = 'title'
+
+    this.run = {
+      totalSeconds: this.playerCfg.runDurationSeconds,
+      remainingSeconds: this.playerCfg.runDurationSeconds,
+      elapsedSeconds: 0,
+      kills: 0,
+      level: 1,
+      xp: 0,
+      xpToNext: 0,
+      pickups: 0,
+      phase: 'campaign',
+      bossElapsedSeconds: 0,
+      result: '',
+      seed: 0,
+    }
+
+    // Arena generation and physics wiring.
+    const built = this.arenaBuilder.build(this.arena)
+    this.scene.physics.world.setBounds(0, 0, this.arenaCfg.width, this.arenaCfg.height)
+    if (built.collisionLayer) {
+      this.scene.physics.add.collider(this.player.getPhysicsObject(), built.collisionLayer)
+    }
+    this.rig.attach(this.player, this.arenaCfg)
+    this.player.resetTo(this.arenaCfg.spawn.x, this.arenaCfg.spawn.y)
+
+    this._buildCountdown()
+    this._installWindowListeners()
+
+    // Player death bubbles up from the player node; settle the run.
+    this.on('player_dead', () => this.endRun('death'))
+
+    // Enemy deaths bubble up from the enemy node through the wave director.
+    this.on('enemy_died', (data) => {
+      this.run.kills += 1
+      // The kill driven synergies (a scythe kill refunds the swarm) need the
+      // death event, so the skill system gets it too (plan 3.6).
+      this.skillSystem?.onEnemyDeath?.(data?.enemy, data)
+    })
+    // The director hands the corpse over; the progression turns it into orbs.
+    if (this.director) {
+      this.director.onEnemyDeath = (enemy) => {
+        this.progression?.dropFromEnemy?.(enemy)
+        if (enemy?.tags?.includes('boss')) this.endRun('victory')
+      }
+    }
+
+    this.hud.setVisible(false)
+    this.touch.setEnabled(false)
+    this._ready = true
+
+    // The title track is queued here; the audio layer waits for the first
+    // user gesture before it can actually play (mobile autoplay policy).
+    this.audio?.playMusic?.('title')
+
+    if (this._isPortrait()) {
+      // GDD: a phone held upright never enters combat; show the mask first.
+      this._showPortraitMask('title')
+    } else {
+      this.overlay.showMenu('title')
+    }
+  }
+
+  // === public API ===
+
+  getSceneState() {
+    return this._state
+  }
+
+  getRunState() {
+    return { ...this.run }
+  }
+
+  getQualityTier() {
+    return this.quality?.tier || 'auto'
+  }
+
+  /** Orientation mode: landscape / portraitDegraded. */
+  get orientationMode() {
+    return this._orientationMode
+  }
+
+  setQualityTier(tier) {
+    this.quality?.setTier(tier)
+    this.overlay?._refreshQualityLabels?.()
+  }
+
+  /** Title -> combat. */
+  startRun() {
+    if (this._state !== 'title') return
+    if (this._isPortrait() && this._orientationMode !== 'portraitDegraded') {
+      this._showPortraitMask('title')
+      return
+    }
+    this._resetRun()
+    this.overlay.hideMenu('title')
+    this._state = 'combat'
+    this.hud.setVisible(true)
+    this.touch.setEnabled(true)
+    this.audio?.playMusic?.('combat')
+  }
+
+  /** Combat -> paused. */
+  pauseRun() {
+    if (this._state !== 'combat') return
+    this.overlay.showMenu('pause')
+    this._state = 'paused'
+    this.touch.setEnabled(false)
+  }
+
+  /** Paused -> combat. */
+  resumeRun() {
+    if (this._state !== 'paused') return
+    this.overlay.hideMenu('pause')
+    this._state = 'combat'
+    this.hud.setVisible(true)
+    this.touch.setEnabled(true)
+  }
+
+  /** Restart the current run in place: no title, no settlement screen. */
+  restartRun() {
+    this.overlay.hideMenu()
+    this._resetRun()
+    this._state = 'combat'
+    this.hud.setVisible(true)
+    this.touch.setEnabled(true)
+    this.audio?.playMusic?.('combat')
+  }
+
+  /** End the run and show the settlement screen. */
+  endRun(reason = 'retreat') {
+    if (this._state === 'result') return
+    this.overlay.hideMenu('pause')
+    this.director?.stop?.()
+    // Every ending (victory / death / retreat / defeat) drops the skill
+    // effects: after the settlement screen no blade, bee, arc or field may
+    // keep moving or keep hurting (Edge 19 / Lead L2).
+    this.skillSystem?.clearAll?.()
+    this.run.result = reason === 'victory' ? 'victory'
+      : reason === 'death' ? 'defeat'
+        : 'retreat'
+    this._state = 'result'
+    this.touch.setEnabled(false)
+    this.hud.setVisible(false)
+    this.overlay.updateResultFields({
+      resultLabel: reason === 'retreat' ? '撤退' : reason === 'death' ? '阵亡' : reason === 'victory' ? '深渊已平' : '结算',
+      elapsedSeconds: this.run.elapsedSeconds,
+      kills: this.run.kills,
+      level: this.run.level,
+      xp: this.run.xp,
+      xpToNext: this.run.xpToNext,
+      pickups: this.run.pickups,
+      hp: this.player?.hp ?? 0,
+      maxHp: this.player?.maxHp ?? 0,
+      deathCause: this.player?.lastDamageSource || '',
+      berserkCount: this.director?.bossState?.()?.berserkCount ?? 0,
+      qualityTier: this.quality?.runtimeState?.()?.tier ?? '',
+      modeLabel: this._orientationMode === 'portraitDegraded' ? '竖屏降级模式' : '',
+      skills: this.build?.skills || {},
+      passives: this.build?.passives || {},
+    })
+    this.overlay.showMenu('result')
+    this.audio?.playMusic?.('result')
+  }
+
+  /** End the run and return to the title screen (no settlement screen). */
+  backToTitle() {
+    this.overlay.hideMenu()
+    this.director?.stop?.()
+    this._state = 'title'
+    this.hud.setVisible(false)
+    this.touch.setEnabled(false)
+    this.overlay.showMenu('title')
+    this.audio?.playMusic?.('title')
+  }
+
+  /** Player chose to keep playing in portrait: 4:3 letterbox + wider view. */
+  enterPortraitDegraded() {
+    this._orientationMode = 'portraitDegraded'
+    this.rig.setOrientationMode(this._orientationMode)
+    this.hud.setPortraitLayout(true)
+    window.__vibegameSetPortraitMode?.(true)
+    this._dismissPortraitMask()
+  }
+
+  // === lifecycle ===
+
+  update(dt) {
+    if (!this._ready) return
+    if (this._state !== 'combat') return
+    if (this.director?.active) {
+      // The wave director owns the campaign clock and the run phase.
+      this.run.elapsedSeconds = this.director.elapsed
+      this.run.phase = this.director.phase
+      this.run.bossElapsedSeconds = this.director.bossElapsed
+    } else {
+      this.run.elapsedSeconds += dt
+    }
+    this.run.remainingSeconds = Math.max(0, this.run.totalSeconds - this.run.elapsedSeconds)
+
+    // The progression owns the economy; the run view mirrors it.
+    if (this.progression) {
+      this.run.xp = this.progression.xp
+      this.run.xpToNext = this.progression.xpToNext
+      this.run.level = this.progression.level
+      this.run.pickups = this.progression.pickups
+    }
+
+    // A pending upgrade opens the three-card overlay, which freezes the world
+    // until the player picks one.
+    if (this.progression?.pendingUpgrades > 0 && !this.upgradeChoice?.isVisible?.()) {
+      this.upgradeChoice?.show?.()
+    }
+  }
+
+  runtimeState() {
+    const player = this.player?.runtimeState?.() || {}
+    const hud = this.hud?.runtimeState?.() || {}
+    const overlay = this.overlay?.runtimeState?.() || {}
+    const quality = this.quality?.runtimeState?.() || {}
+    const camera = this.rig?.runtimeState?.() || {}
+    const touch = this.touch?.runtimeState?.() || {}
+    const director = this.director?.runtimeState?.() || {}
+    const enemies = this.director?.enemySummaries?.() || []
+
+    return {
+      sceneState: this._state,
+      portraitMaskVisible: !!overlay.visible?.portrait,
+      orientationMode: this._orientationMode,
+      deviceOrientationSupported: !!overlay.orientationSupported,
+      fullscreenSupported: !!overlay.fullscreenSupported,
+
+      qualityTier: quality.tier,
+      qualityEffectiveTier: quality.effectiveTier,
+      qualityLocked: quality.locked,
+      qualityParams: quality.params || {},
+      quality: {
+        renderScaleApplied: !!quality.renderScaleApplied,
+        autoDowngrades: quality.autoDowngrades ?? 0,
+      },
+
+      audio: this.audio?.runtimeState?.() || {
+        ready: false, muted: false, contextState: 'none',
+        voices: 0, played: 0, attempts: 0, maxVoices: 0, soundsPerFrame: 0,
+      },
+
+      player: {
+        x: player.x ?? 0,
+        y: player.y ?? 0,
+        hp: player.hp ?? 0,
+        maxHp: player.maxHp ?? 0,
+        state: player.state ?? 'IDLE',
+        isDashing: !!player.isDashing,
+        invulnerable: !!player.invulnerable,
+        dashCooldownRemaining: player.dashCooldownRemaining ?? 0,
+        moveSpeed: player.moveSpeed ?? 0,
+        inHollow: !!player.inHollow,
+        pickupRadius: player.pickupRadius ?? 0,
+        lastDamageSource: player.lastDamageSource ?? '',
+      },
+
+      camera: { x: camera.x ?? 0, y: camera.y ?? 0, zoom: camera.zoom ?? 1, renderScale: camera.renderScale ?? 1 },
+
+      arena: {
+        width: this.arenaCfg?.width ?? 0,
+        height: this.arenaCfg?.height ?? 0,
+        bounds: { x: 0, y: 0, width: this.arenaCfg?.width ?? 0, height: this.arenaCfg?.height ?? 0 },
+      },
+
+      run: {
+        remainingSeconds: this.run.remainingSeconds,
+        totalSeconds: this.run.totalSeconds,
+        elapsedSeconds: this.run.elapsedSeconds,
+        kills: this.run.kills,
+        level: this.run.level,
+        xp: this.run.xp,
+        xpToNext: this.run.xpToNext,
+        pickups: this.run.pickups,
+        phase: this.run.phase,
+        bossElapsedSeconds: this.run.bossElapsedSeconds,
+        result: this.run.result,
+      },
+
+      build: this.build?.runtimeState?.() || {},
+      skills: this.skillSystem?.runtimeState?.() || {},
+      skillFx: this.skillSystem?.effectState?.() || { counts: {}, limits: {}, platform: '' },
+      synergies: this.skillSystem?.synergyState?.() || { active: [], inactive: [] },
+      upgrade: this.progression?.runtimeState?.()?.upgrade || { visible: false, pending: 0, options: [] },
+      xp_orbs: (this.sceneTree.findByTag('xp_orb') || []).map((o) => o.runtimeState?.() || {}),
+
+      director: {
+        phaseIndex: director.phaseIndex ?? 0,
+        phaseName: director.phaseName ?? '',
+        phase: director.phase ?? 'campaign',
+        spawnRate: director.spawnRate ?? 0,
+        effectiveSpawnRate: director.effectiveSpawnRate ?? 0,
+        spawnRateScale: director.spawnRateScale ?? 1,
+        cap: director.cap ?? 0,
+        phaseCap: director.phaseCap ?? 0,
+        enemyCount: director.enemyCount ?? 0,
+        minionCount: director.minionCount ?? 0,
+        spawnedTotal: director.spawnedTotal ?? 0,
+        spawnFallbackCount: director.spawnFallbackCount ?? 0,
+        enemyTypes: director.enemyTypes ?? [],
+        announcedTypes: director.announcedTypes ?? [],
+        lastSpawns: director.lastSpawns ?? [],
+        boss: director.boss ?? {
+          alive: false,
+          hp: 0,
+          maxHp: 0,
+          phase: 0,
+          phaseName: '',
+          state: '',
+          invulnerable: false,
+          invulnRemaining: 0,
+          stormUsed: false,
+          safeZone: null,
+          bossElapsedSeconds: 0,
+          berserkStacks: 0,
+          berserkCount: 0,
+          nextBerserkIn: 0,
+        },
+        platform: director.platform ?? 'desktop',
+        platformCap: director.platformCap ?? 0,
+        elapsedSeconds: director.elapsedSeconds ?? 0,
+      },
+
+      enemies,
+      enemy: enemies.length ? enemies[0] : null,
+      projectiles: director.projectiles ?? [],
+      hazards: director.hazards ?? [],
+
+      hud: {
+        visible: !!hud.visible,
+        hpRate: hud.hpRate ?? 0,
+        xpRate: hud.xpRate ?? 0,
+        timerText: hud.timerText ?? '',
+        timerRatio: hud.timerRatio ?? 0,
+        timerMode: hud.timerMode ?? 'countdown',
+        level: hud.level ?? 1,
+        kills: hud.kills ?? 0,
+        bossBarRatio: hud.bossBarRatio ?? 0,
+        banner: hud.banner ?? '',
+        activeSlots: hud.activeSlots ?? 0,
+        passiveSlots: hud.passiveSlots ?? 0,
+        slotCount: hud.slotCount ?? 0,
+        floats: hud.floats ?? 0,
+      },
+
+      menu: { visible: overlay.visible || {} },
+      touch: touch.touchDebug || {},
+    }
+  }
+
+  destroy() {
+    window.removeEventListener('blur', this._onBlur)
+    window.removeEventListener('focus', this._onFocus)
+    window.removeEventListener('orientationchange', this._onOrientation)
+    window.removeEventListener('resize', this._onOrientation)
+    this._countdownEl?.remove()
+    if (this._countdownTimer) clearInterval(this._countdownTimer)
+  }
+
+  // === internals ===
+
+  _resetRun() {
+    // The shared PRNG is reseeded on every run (plan D21): a run with a fixed
+    // seed replays exactly, and two runs in a row are never the same fight.
+    this.run.seed = this._seedForRun()
+    seedRandom(this.run.seed)
+    this.run.elapsedSeconds = 0
+    this.run.remainingSeconds = this.run.totalSeconds
+    this.run.kills = 0
+    this.run.level = 1
+    this.run.xp = 0
+    this.run.xpToNext = 0
+    this.run.pickups = 0
+    this.run.phase = 'campaign'
+    this.run.bossElapsedSeconds = 0
+    this.run.result = ''
+    this.build?.reset?.()
+    this.progression?.reset?.()
+    this.skillSystem?.reset?.()
+    const spawn = this.arenaCfg.spawn
+    this.player.resetTo(spawn.x, spawn.y)
+    this.rig.setOrientationMode(this._orientationMode)
+    // The wave director owns the campaign clock and the field contents.
+    this.director?.start?.()
+  }
+
+  /**
+   * The seed of the run that starts now (plan D21).
+   *
+   * The base seed comes from config/progression.json; the run number makes
+   * every run different and keeps the counter across sessions. A test pins
+   * the seed with debugSetRunSeed() when it needs the same fight twice.
+   */
+  _seedForRun() {
+    if (this._pinnedSeed !== null) return this._pinnedSeed
+    const base = Number(this.progressionCfg?.seed) || 1
+    return base + this._nextRunIndex()
+  }
+
+  /** The run counter, kept in the browser storage between sessions. */
+  _nextRunIndex() {
+    const key = this.settings?.run?.indexStorageKey || 'survivors:runIndex'
+    let index = 0
+    try {
+      index = Number(window.localStorage.getItem(key)) || 0
+    } catch {
+      index = 0
+    }
+    index += 1
+    try {
+      window.localStorage.setItem(key, String(index))
+    } catch {
+      // Storage blocked: the session still gets a different run index.
+    }
+    return index
+  }
+
+  /** Pin the seed of the next run (tests only). null gives the seed back. */
+  debugSetRunSeed(seed) {
+    this._pinnedSeed = seed === null || seed === undefined ? null : Number(seed)
+    return this._pinnedSeed
+  }
+
+  _buildCountdown() {
+    this._countdownEl = document.createElement('div')
+    this._countdownEl.id = 'vg-resume-countdown'
+    this._countdownEl.style.cssText = [
+      'position:absolute', 'left:50%', 'top:40%', 'transform:translate(-50%,-50%)',
+      'padding:18px 26px', 'background:rgba(16,11,7,0.85)', 'color:#efe0bd',
+      'border:2px solid #8a6c46', 'font-family:"Press Start 2P", ui-monospace, monospace',
+      'font-size:16px', 'display:none', 'pointer-events:none', 'z-index:30',
+    ].join(';')
+    this.sceneTree.ui.mount(this._countdownEl)
+  }
+
+  _installWindowListeners() {
+    this._onBlur = () => {
+      if (this._state === 'combat') {
+        this._pausedByBlur = true
+        this.pauseRun()
+      }
+    }
+    this._onFocus = () => {
+      if (this._pausedByBlur) {
+        this._pausedByBlur = false
+        this._startResumeCountdown()
+      }
+    }
+    this._onOrientation = () => this._checkOrientation()
+    window.addEventListener('blur', this._onBlur)
+    window.addEventListener('focus', this._onFocus)
+    window.addEventListener('orientationchange', this._onOrientation)
+    window.addEventListener('resize', this._onOrientation)
+  }
+
+  /** Three second countdown before the game resumes after a focus loss. */
+  _startResumeCountdown() {
+    if (!this._countdownEl) return
+    let remaining = 3
+    this._countdownEl.style.display = 'block'
+    this._countdownEl.textContent = String(remaining)
+    if (this._countdownTimer) clearInterval(this._countdownTimer)
+    this._countdownTimer = setInterval(() => {
+      remaining -= 1
+      if (remaining <= 0) {
+        clearInterval(this._countdownTimer)
+        this._countdownTimer = null
+        this._countdownEl.style.display = 'none'
+        if (this._state === 'paused') this.resumeRun()
+        return
+      }
+      this._countdownEl.textContent = String(remaining)
+    }, 1000)
+  }
+
+  /**
+   * Orientation state machine.
+   *
+   * The physical orientation drives the rule, the player's choice drives the
+   * mode: an upright phone never enters combat (the mask guides the player to
+   * rotate), but the player may opt into the degraded 4:3 mode instead.
+   */
+  _checkOrientation() {
+    if (this._isPortrait()) {
+      if (this._orientationMode === 'portraitDegraded') return
+      if (this._state === 'combat' || this._state === 'title') {
+        this._showPortraitMask(this._state)
+      }
+      return
+    }
+
+    // Physical landscape.
+    if (this._state === 'portraitMask') {
+      this._dismissPortraitMask()
+      return
+    }
+    if (this._orientationMode === 'portraitDegraded') {
+      this._exitPortraitDegraded()
+    }
+  }
+
+  _isPortrait() {
+    return window.innerHeight > window.innerWidth
+  }
+
+  /** Freeze the game behind the guidance mask. */
+  _showPortraitMask(returnState) {
+    this._maskReturnState = returnState
+    this._state = 'portraitMask'
+    this.touch.setEnabled(false)
+    this.overlay.hideMenu()
+    this.overlay.showMenu('portrait')
+  }
+
+  /** The mask is gone: restore the state it interrupted. */
+  _dismissPortraitMask() {
+    this.overlay.hideMenu('portrait')
+    const target = this._maskReturnState === 'combat' ? 'combat' : 'title'
+    this._state = target
+    if (target === 'title') {
+      this.hud.setVisible(false)
+      this.touch.setEnabled(false)
+      this.overlay.showMenu('title')
+    } else {
+      this.hud.setVisible(true)
+      this.touch.setEnabled(true)
+    }
+  }
+
+  /** The player physically rotated the phone back to landscape. */
+  _exitPortraitDegraded() {
+    this._orientationMode = 'landscape'
+    this.rig.setOrientationMode('landscape')
+    this.hud.setPortraitLayout(false)
+    window.__vibegameSetPortraitMode?.(false)
+  }
+}

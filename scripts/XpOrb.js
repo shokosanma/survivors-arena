@@ -1,0 +1,117 @@
+import MagnetOrbModule from '../modules/MagnetOrbModule.js'
+import { loadJson } from './ConfigStore.js'
+
+/**
+ * Experience orb.
+ *
+ * The magnetism itself is inherited from MagnetOrbModule — this subclass only
+ * adds the pickup rule, the orb age and the 25-second auto-fly (plan D7).
+ *
+ * Age rules (plan D8): the age accumulates with dt, it does not advance during
+ * the quiet phase, and it never resets. While the world is frozen (pause menu
+ * or the upgrade overlay) the whole scene stops updating, so the age freezes
+ * with everything else.
+ */
+
+const ORB_RADIUS = 6
+const PLAYER_RADIUS = 16
+const CONTACT_DISTANCE = PLAYER_RADIUS + ORB_RADIUS + 4
+
+export default class XpOrb extends MagnetOrbModule {
+  // The state lives in class fields, not in ready(): the node is registered
+  // the moment it is built, so the field can already be full and the cap can
+  // send the oldest orb to the player before ready() has run. ready() must
+  // not wipe that decision.
+  age = 0
+  state = 'idle'
+  _forcedHoming = false
+  _collected = false
+
+  async ready() {
+    this.cfg = await loadJson('config/progression.json')
+    await super.ready()
+
+    // The spawn order tells the progression which orb is the oldest one, the
+    // one that flies to the player when the on-screen cap is reached.
+    this.spawnOrder = this.config?.spawnOrder ?? 0
+    this._lifetime = this.cfg.orbLifetimeSeconds ?? 25
+  }
+
+  // === public API ===
+
+  /** Send the orb to the player no matter how far away it is. */
+  forceHoming() {
+    this._forcedHoming = true
+    this.state = 'homing'
+  }
+
+  /** The orb is picked up: hand the value over and remove the node. */
+  collect() {
+    if (this._collected) return false
+    this._collected = true
+    const here = this.gameObject
+    // PRD 2.5: the pickup shows a floating number next to the orb.
+    this.sceneTree.nodes.get('hud')?.spawnFloat?.(`+${this.value}`, here?.x ?? 0, here?.y ?? 0)
+    const progression = this.sceneTree.nodes.get('progression')
+    progression?.collectOrb?.(this.value, this)
+    try {
+      this.removeSelf()
+    } catch {
+      // The node may already be gone.
+    }
+    return true
+  }
+
+  // === lifecycle ===
+
+  update(dt) {
+    if (this._collected) return
+    const player = this.findByTag(this._targetTag || 'player')[0]
+    if (!player) return
+
+    // The magnet range follows the player's effective pickup radius.
+    const pickupRadius = player.pickupRadius ?? this._magnetRange
+    if (this._forcedHoming) {
+      this._magnetRange = Number.MAX_SAFE_INTEGER
+      this.state = 'homing'
+    } else {
+      this._magnetRange = pickupRadius
+    }
+
+    // The age does not advance during the quiet phase (PRD 2.5).
+    const phase = this.sceneTree.nodes.get('wave_director')?.phase
+    if (phase !== 'quiet') this.age += dt
+
+    if (!this._forcedHoming && this.age >= this._lifetime) this.forceHoming()
+
+    super.update(dt)
+
+    // The contact check runs in every state: the magnet only moves the orb,
+    // the pickup is decided here. Gating it on `state !== 'homing'` meant an
+    // orb that entered the magnet range flew onto the player and stayed
+    // there forever, so the experience was never granted.
+    const here = this.gameObject
+    const target = player.getPhysicsObject?.()
+    if (here && target) {
+      const dist = Math.hypot(here.x - target.x, here.y - target.y)
+      if (dist <= CONTACT_DISTANCE) {
+        this.collect()
+        return
+      }
+      if (dist < this._magnetRange) this.state = 'homing'
+      else this.state = 'idle'
+    }
+  }
+
+  runtimeState() {
+    const obj = this.gameObject
+    return {
+      id: this.id,
+      age: this.age,
+      state: this.state,
+      value: this.value,
+      x: obj?.x ?? 0,
+      y: obj?.y ?? 0,
+    }
+  }
+}
