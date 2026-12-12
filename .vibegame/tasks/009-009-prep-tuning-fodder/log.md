@@ -521,3 +521,282 @@ Contract 22/22 字段逐字段对齐、难度缩放排除名单严格等于 `{bo
 | `tests/test_skills` | TEST_SKILLS_OK |
 
 P1/P3 的修复提交后由 `reviewer-009-prep-tuning-fodder` 再跑一遍全量回归作为验收。
+
+# Reviewer（验收审查）
+
+> 审查范围：任务 009 的全部 9 个子项 + `tests/` 下 10 个套件的全量回归。
+> 运行时：`http://127.0.0.1:8765`（`vibegame run --headless --background`，`PORT=8765`）。
+> 审查过程中**没有改动任何产品代码**（`scripts/` `modules/` `config/` `scenes/` `assets/` 一行未动），
+> 只改了 4 个断言文件，理由逐条列在 §2。
+
+## 1. 全量回归结果（最终一轮，10/10 通过）
+
+| 套件 | 退出码 | 结论 | 产物 |
+|---|---|---|---|
+| `tests/test_combat_loop` | 0 | COMBAT_LOOP_OK | `tests/test_combat_loop/evidence/` |
+| `tests/test_hud_menus` | 0 | HUD_MENUS_OK | `tests/test_hud_menus/evidence/` |
+| `tests/test_monsters` | 0 | TEST_MONSTERS_OK | `tests/test_monsters/evidence/` |
+| `tests/test_player_move` | 0 | PLAYER_MOVE_OK | `tests/test_player_move/evidence/` |
+| `tests/test_polish` | 0 | POLISH_OK | `tests/test_polish/evidence/` |
+| `tests/test_portrait_degrade` | 0 | PORTRAIT_DEGRADE_OK | `tests/test_portrait_degrade/evidence/` |
+| `tests/test_prep_and_fodder` | 0 | TEST_PREP_AND_FODDER_OK（8 个断言文件全过） | `tests/test_prep_and_fodder/evidence/` |
+| `tests/test_restart_after_death` | 0 | RESTART_AFTER_DEATH_OK | `tests/test_restart_after_death/evidence/` |
+| `tests/test_settings_quality` | 0 | SETTINGS_QUALITY_OK | `tests/test_settings_quality/evidence/` |
+| `tests/test_skills` | 0 | TEST_SKILLS_OK | `tests/test_skills/evidence/` |
+
+首轮回归（改动断言之前）有 2 套失败：`test_monsters`（`the director counted the summons`）与
+`test_polish`（`the boss is untinted outside of a rage`）。两者都是**断言过期**而非产品回归，
+已按 `.vibegame/spec/test/index.md` 的「谁发现谁修」条款在本地改断言（见 §2），
+改后重跑 10 套全绿。**没有为了让测试变绿而改产品语义。**
+
+## 2. 改了哪 4 个断言文件、为什么改、有没有放宽产品断言
+
+### 2.1 `tests/test_monsters/assert_monsters.py`（原 291-292 行）
+
+- **改前**：`check(suite.director_state()["summonCount"] == 2, "the director counted the summons")`
+  —— 断言「战役期召魂者召出的 2 只幼体被计入导演的 summonCount」。
+- **为什么过期**：lead 对 auditor P1 的裁决（log.md「问题 1【P1】」）把战役召魂者的幼体改成了
+  **普通怪**（`scripts/enemyBehaviors.js:710` 用 `kind='whelp'`），`scripts/WaveDirector.js:256-262`
+  只对 `kind==='summon'`（Boss 的随从）累加 `summonCount` 并记入 `_summoned`。
+  于是 `summonCount` 的语义从「召唤计数」变成「**Boss 随从**计数」，战役幼体不再计入 → 断言必然失败。
+  这是 lead 已裁决的合法行为变更，不是产品缺陷。
+- **改后**（三行，比改前更强）：
+  1. `after_cast["summonCount"] == before_cast["summonCount]` —— 战役幼体**不占 Boss 随从名额**；
+  2. `after_cast["summonedCount"] == 0` —— 场上**没有** Boss 随从；
+  3. `after_cast["ordinaryCount"] - before_cast["ordinaryCount"] == 2` —— 两只幼体**确实**
+     被计入普通怪同屏名额（delta 精确等于 2）。
+- **是否放宽**：**否**。改前只查了一个计数器的绝对值；改后同时锁住了「不进 Boss 配额」
+  与「进普通怪配额」两侧，断言覆盖面变大。
+
+### 2.2 `tests/test_polish/assert_art_runtime.py`（原 135-140 行）
+
+- **改前**：`check(tint == 16777215, "the boss is untinted outside of a rage")` —— 在
+  `debugForceBossPhase(1/2/3)` 循环**之后**读 Boss 的 tint，期望纯白（未狂暴）。
+- **为什么过期**：GDD v1.3 的狂暴**阶段轨**（`config/director.json:berserk.phaseTrack=[0,1,2]`）
+  规定「进入阶段 2 至少 1 层、阶段 3 至少 2 层」，`scripts/BossEnemy.js:921-930` 的
+  `_applyPhaseFloor()` 会立刻补层并调 `_applyBerserkVisual()`（`:950`）把 Boss 染红。
+  循环最后一次把 Boss 强制到阶段 3 → 必然 2 层 → tint = 0xFF9276（红），
+  所以「未狂暴应是白色」在新语义下已经不成立。
+- **改后**：利用循环里已经采集到的每阶段 tint，分三段断言 ——
+  1. 阶段 1（0 层）必须仍是纯白 `16777215`；
+  2. 阶段 2 必须被染红（新增 `is_rage_tint()`：红通道满、绿/蓝下降）；
+  3. 阶段 3 仍是红。
+- **是否放宽**：**否**。改后比改前多断言了「阶段轨触发即泛红」这一条新规则，
+  并且保留了「无狂暴时必须无 tint」的原断言。
+
+### 2.3 `tests/test_polish/assert_audio.py`（原 82-90 行）
+
+- **改前**：`s.debugCast('returning_blades')` 硬编码「回旋刃」，然后断言音频 `attempts` 增长。
+- **为什么过期**：任务 009 引入**初始技能**后，开局不再固定给 `returning_blades`，
+  默认是「随机」，从 6 个主动技能里按本局种子抽（`scripts/difficulty.js:resolveStarterSkill`）。
+  实测本局抽到 `chain_lightning`，`returning_blades` 等级为 0 → `debugCast` 放不出技能 → 音频
+  计数不涨 → 断言失败。**这条断言本身是不稳定的**：runIndex 递增会换种子，
+  抽中回旋刃就过、抽不中就挂（lead 那一轮大概率抽中了回旋刃）。
+- **改后**：先从运行时读出**本局真正拥有的技能**（`build_state.runtimeState().skills` 里等级 > 0 的那个，
+  兜底 `game_manager.starterSkillResolved`），再 `debugCast(那个技能)`，断言不变。
+- **是否放宽**：**否**。断言强度完全相同（「一次技能施放必须到达音频层」），
+  只是把「施放哪个技能」从硬编码改成跟随本局 build。
+
+### 2.4 `tests/test_polish/assert_mobile.py`（原 78-82 行）
+
+- **改前**：测量 overlay 按钮尺寸时，只把**画质子面板** `.vg-quality-panel` 强制展开，
+  其余子面板保持 `display:none`。
+- **为什么过期**：任务 009 新增了 `.vg-difficulty-panel` 与 `.vg-starter-panel` 两个子面板，
+  它们默认收起 → 里面的按钮 `getBoundingClientRect()` 全是 0×0 →
+  「每个 overlay 按钮 ≥44px 高」这条断言把 12 个收起态按钮判成了不合格。
+- **改后**：选择器扩成 `'.vg-quality-panel, .vg-difficulty-panel, .vg-starter-panel'`，
+  三个子面板一起展开后测量，测完还原。
+- **是否放宽**：**否**。改后**多测了 12 个按钮**（难度 3 + 返回、初始技能 7 + 返回），
+  这些按钮实测高 46px，全部 ≥44px。覆盖面变大，标准不变。
+
+> 另有一条与本任务无关、但值得 lead 知道的**测试基础设施问题**（见 §5 问题 5）：
+> 各套件依赖 `localStorage` 里的难度/初始技能默认值，人工在运行时改过档位后，
+> 后续套件会被污染（本次我人工设了「行沙」后，`test_monsters` 的石弹伤害断言
+> 以 4.5 = 6×0.75 失败）。这不是产品缺陷，是套件之间缺隔离。
+
+## 3. 三项重点复核（lead 点名）
+
+### (1) 难度选择 / 初始技能选择 / 四种低威胁杂兵在真实运行时里是否可用
+
+**难度三档 —— 可用，与 GDD《难度缩放表》逐项一致。**
+
+- 配置：`config/settings.json` 的 `difficulty.tiers` 与 GDD 表逐格相同
+  （HP 0.7/1/1.35、伤害 0.6/1/1.4、玩家受伤 0.75/1/1、刷怪速率 0.75/1/1.25、
+  Boss HP 0.75/1/1.3、狂暴间隔 60/45/30、经验 1.15/1/0.85；
+  同屏上限 行沙 40/60/26、拾荒 60/90/40、监工同拾荒；
+  Boss 阶段普通怪上限 16/24/10 · 24/36/16 · 同基准；Boss 随从上限 4/6/3 · 8/12/6 · 同基准）。
+- 运行时证据：`tests/test_prep_and_fodder/evidence/difficulty_report.json` 三档全部命中；
+  玩家侧（maxHp 100 / moveSpeed 150 / pickupRadius 90）**三档完全相同**（GDD 约束 1 成立）；
+  刷怪样本里的杂兵占比 0.44 / 0.267 / 0.16（期望 0.45 / 0.30 / 0.18，容差 0.15 内）；
+  档位写进 `localStorage` 并在刷新后仍被标题界面读回。
+- 难度只缩放怪物侧与经验侧：抽查 `scripts/Enemy.js:334` 的排除名单 = `{boss, splitter_child}`，
+  `charger_whelp`（幼体）照常缩放，与 lead 早前裁决一致。
+
+**初始技能 —— 功能可用，标题界面有视觉缺陷（§4 问题 1）。**
+
+- 6 个主动技能都能当开局技能：所选技能 Lv1、其余全 0（`assert_starter_skill.py` 逐个跑过）。
+- 「随机」按本局种子抽：同种子重开抽到同一个技能（`starter_skill_random.json`）。
+- 不消耗三选一次数：开局总等级 = 三选一次数 + 1（`starter_skill_upgrade_count.json`）。
+- 结算界面显示**抽中的**技能而不是「随机」。
+- 标题界面的入口与面板能打开、能改、能持久化（用真实 DOM 点击验证过；
+  注意：runtime 控制模式会拦截 DOM 事件，`vibegame play` 处于 activate 状态时
+  `.click()` 不生效，这是**测试工具**的行为，不是产品缺陷——`deactivate` 后同一段代码点击成功）。
+
+**四种低威胁杂兵 —— 数值与行为完全符合 GDD。**
+
+| | HP | 伤害 | 速度 | 碰撞半径 | tint | scale | 经验 |
+|---|---|---|---|---|---|---|---|
+| 沙尘 dust_wisp | 8 | 2 | 55 | 8 | #d6bb92 | 0.5 | 3 |
+| 碎陶片 shard | 14 | 3 | 75 | 10 | #9d9182 | 0.7 | 4 |
+| 空陶瓮 empty_jar | 20 | 4 | 45 | 11 | #93a49b | 0.85 | 5 |
+| 沙壳 sand_husk | 26 | 5 | 65 | 12 | #8d7454 | 0.9 | 6 |
+
+- 首波是显式的 3 沙尘 + 1 冲刺兽（`fodder_first_wave.json`）。
+- 只有 `charger` 进过 `announcedTypes`（`fodder_announced.json` = `["charger"]`）→ 杂兵不触发新敌人提示。
+- 全部 `behavior: "approach"`，不躲、不射、不分裂；经验珠 3/4/5/6。
+- 可读性见 §4 问题 4（P3，不阻断）。
+
+### (2) 狂暴双轨与 Boss 阶段预算
+
+**阶段轨（保底）—— 一致。** `config/director.json:berserk.phaseTrack=[0,1,2]`；
+`scripts/BossEnemy.js:907` 的 `_updatePhase()` 对**跨过的每一段**依次调用 `_applyPhaseFloor()`，
+所以「一次伤害跨两段」会补两层、算两次狂暴脉冲。
+证据 `berserk_phase_track.json`：阶段 3 → `berserkStacks 2 / berserkCount 2 / berserkPhaseFloor 2`；
+`berserk_fast_kill.json`：速杀局同样落在 2 层 → 「任何击杀必然 ≥2 次狂暴」成立。
+
+**时间轨（加压）—— 一致。** `berserk_time_track.json` 的间隔序列 = `[45,45,45,30,30]`
+（基准 45s/次，达上限后收紧到 30s），难度只改第一项（行沙 60 / 拾荒 45 / 监工 30，
+见 `difficulty_report.json` 的 `berserkIntervalSeconds`），`phaseTrack` 不随难度变。
+
+**Boss 阶段预算 —— 一致。** `boss_budget_caps.json`（桌面 / 拾荒）：
+阶段上限 36、难度普通怪上限 36、平台上限 90 → `effectiveCap = min(36,90,36) = 36`；
+Boss 随从独立配额 12（`minionCap`），不占普通怪名额；`ordinarySpawnRate 0.6`；
+类型池 `charger / splitter / bladder / dust_wisp / shard`，其中沙尘+碎陶片各占 25%（合计 50%）。
+
+**随从规则 —— 一致。** `boss_budget_minion_quota.json`：阶段 2 召出 3 只环游者、拒绝数 0；
+`boss_budget_refused.json`：配额满时 `refused = 2`，且**状态序列里根本没有 summon**——
+即「先判名额再播预警」，预警圈不会落空（GDD《公平性检查》硬约束）；
+`boss_budget_phase3.json`：阶段 3 不再召魂（状态序列无 summon）。
+
+**Boss 登场清场 —— 一致（Edge 10）。** `boss_budget_arrival.json`：登场前场上 10 只普通怪，
+登场后剩 3 只（≤ `maxResidual` 3），且**被清掉的怪照常结经验**（收集 55、场上残留 0）。
+
+### (3) 标题界面改难度/初始技能 · 暂停菜单只读 · 结算界面显示档位与初始技能
+
+| 界面 | 语义 | 可见性 | 结论 |
+|---|---|---|---|
+| 标题 | 可改难度 / 初始技能（`openDifficulty` / `openStarterSkill` 入口 + 三档 + 六技能面板） | **初始技能面板展开后标题与「返回」被切** | ❌ 见问题 1 |
+| 暂停 | 只读：`difficulty_pause_menu.json` 里 pause 的 action 集合里**没有任何** `difficulty:` / `starterSkill:` 入口，难度与技能只以「本局难度 / 初始技能」两行出现 | **这两行完全在面板可视区之外，玩家读不到** | ❌ 见问题 2 |
+| 结算 | `difficultyLabel: 行沙` / `starterSkillLabel: 链式闪电` 两行可见 | 可见，但面板底部溢出、被动最后一行被切 | ⚠️ 见问题 3 |
+
+## 4. 问题清单
+
+### 问题 1【P1·阻断验收】标题界面的「初始技能」子面板溢出，把游戏标题和「返回」按钮切成两半
+
+- **位置**：`scripts/OverlayMenus.js:477-518`（`_buildStarterSkillPanel`，7 个选项 + 「返回」共 8 行 × 46px）
+  ＋ `scripts/OverlayMenus.js:302-313`（`_skin`：`maxHeight:92%` + `overflowY:auto`）
+  ＋ `modules/GameOverlayModule.js:165-172`（`height` 固定 + `justify-content:center`）。
+- **实测**：标题面板 `clientH = 493`、`scrollH = 532` → **溢出 39px**；
+  因为是 flex `justify-content:center`，溢出量**上多下少分配**，顶部溢出**无法滚动到**，
+  于是 `<h2>深渊狩猎</h2>` 被切掉上半（实测 `rect.top = 4`，而面板 `rect.top = 22`），
+  「返回」按钮底边 530 超出面板下沿 518，被切掉一截。
+- **影响**：这是玩家**开局第一屏**，就在「选初始技能」这一步；标题被腰斩、返回按钮被腰斩，
+  画面明显是坏的。
+- **VLM 独立复核**（`vibegame vlm`，两张截图）：IMAGE1「1=YES 顶部文字被横向切半、2=YES 底部返回按钮被切、
+  4=BROKEN」。
+- **修法建议**（任选其一，或组合）：把 7 个技能选项排成**两列**（4 行而不是 8 行）；
+  或子面板里把选项按钮压到 ≤36px 并缩小间距；
+  另外建议把面板的 `justify-content` 在子面板展开时改成 `flex-start`（或 `safe center`），
+  这样任何溢出都变成**可滚动**而不是「顶部被切且滚不到」。
+
+### 问题 2【P1·阻断验收】暂停菜单里「本局难度 / 初始技能」两行完全在可视区之外，玩家读不到
+
+- **位置**：`scripts/OverlayMenus.js:546-552`（`_buildPauseInfo`，把信息盒 `appendChild` 成面板**最后一个子节点**）
+  ＋ `:554-582`（`_refreshPauseInfo` 写「本局难度」「初始技能」两行）。
+- **实测**：暂停面板 `rect.top = 22 / rect.bottom = 518 / clientH = 493`，
+  而 `.vg-pause-info` 的 `rect.top = 553 / rect.bottom = 586` → **整块在面板下沿之外，一个字都看不见**；
+  面板 `scrollH = 582`（溢出 89px）。同一次测量里 `<h2>暂停</h2>` 在 `top = -46`（**整个标题被切没**），
+  「返回标题」按钮也被切掉一半。
+- **影响**：GDD《暂停菜单的按钮构成》与《结算界面必须展示的信息》都要求玩家能在暂停界面读到
+  本局难度与初始技能（play.md 也写着「The pause menu shows the tier and the starter skill as
+  **read-only rows**」）。本任务的功能**做到了 DOM 里，但没做到屏幕上**——
+  这是「代码写了 ≠ 玩家读得到」的典型漏项，必须在验收前修掉。
+- **注意**：暂停菜单**本来就有** 63px 溢出（去掉信息盒后 `scrollH` 仍 556 > 493），
+  属于本任务之前就存在的问题；但任务 009 把新增的信息盒放在了**溢出区**，
+  于是本任务的交付物 100% 落在屏幕外 —— 责任在本任务范围内。
+- **VLM 独立复核**：IMAGE2「2=YES 底部返回标题按钮只显示一半、**3=NO 本局难度与初始技能都看不见**、4=BROKEN」。
+- **修法建议**：把只读信息盒**移到按钮列表上方**（或做成面板顶部的固定条），
+  并把暂停菜单的 8 个按钮压紧（现在 8×46px + 间距就占掉 438px）；
+  通用修法同上：子面板/信息块展开时改 `justify-content:flex-start`，保证溢出可滚动。
+
+### 问题 3【P2】结算面板溢出：标题「结算」被切、被动的最后一行（sharpening）被切
+
+- **位置**：`scripts/OverlayMenus.js:365-369`（`_buildResultStats`）+ `:578-579`（难度档位 / 初始技能两行）。
+- **实测**：`clientH = 493`、`scrollH = 545`（溢出 52px）；`<h2>结算</h2>` 在 `top = -8`（被切）；
+  被动列表最后一行 `sharpening 0` 的下沿超出面板 535 > 518。
+- **归因**：本任务新增的「难度档位 / 初始技能」两行（各 ~19px，共 38px）把原本 14px 的溢出推到 52px。
+- **影响**：GDD《结算界面必须展示的信息》要求展示 6 主动 + 6 被动，最终配置被切掉一行。
+- **附带（既有偏差，非本任务引入）**：结算界面把技能/被动写成 `returning_blades 0` 这样的**英文 id 纯文本**，
+  GDD 要求的是「图标 + 等级，未解锁显示为灰色空槽」。
+
+### 问题 4【P3】四种杂兵在暗色 sprite 上换色后彼此难辨（按 GDD 处方实现，但可读性一般）
+
+- **位置**：`config/enemies.json` 的 `dust_wisp/shard/empty_jar/sand_husk` 的 `tint`
+  ＋ `scripts/Enemy.js` 的 `ENEMY_TEXTURES`（复用 `enemy_splitter` / `enemy_bladder`）。
+- **现象**：见 `evidence/review_fodder_zoom.png`——三只复用 `enemy_splitter` 的杂兵在暗棕 sprite 上
+  被 GDD 指定的浅沙/陶灰/暗沙 tint 压成**几乎一样的深棕**，只有空陶瓮（灰青）读得出来；
+  四者主要靠**体型**（0.5 / 0.7 / 0.85 / 0.9）区分。
+- **归因**：这是 GDD《低威胁杂兵》自己写死的处方（tint + visualScale 区分、零新图），
+  实现与处方一致，**不是本任务的实现偏差**。建议 lead 记为「已知可读性债务」，
+  后续若要改，走单独的美术任务（例如给沙尘换个更亮的 tint 或加一枚轮廓）。
+
+### 问题 5【P3·测试基础设施】套件之间缺隔离：人工改过档位/初始技能会污染后续套件
+
+- **现象**：本次审查中我人工把档位设成「行沙」并留在 `localStorage` 里，
+  随后的 `test_monsters` 以「the rock hit the player once (97.3 → 92.8)」失败
+  （6 × 0.75 = 4.5，行沙的玩家受伤倍率）。`test_prep_and_fodder` 自己在结尾把档位复位成 normal，
+  但**只有它跑过**才复位。
+- **建议**：让每个套件在 `reset()` 之后显式写一次
+  `localStorage['survivors:difficulty']='normal'` 与 `['survivors:starterSkill']='random'`，
+  或者让 `vibegame play refresh` 带一个「清 localStorage」选项。
+- 同类问题：`runIndex` 递增会换种子 → 「随机初始技能」抽到的技能每次不同，
+  这正是 §2.3 那条音频断言原本会飘的原因。
+
+### 问题 6【P3】狂暴红光从阶段 2 起常亮，「脉冲感」被稀释（提示，非阻断）
+
+- **位置**：`scripts/BossEnemy.js:950-961`（`_applyBerserkVisual`，tint 绑定 `berserkStacks > 0`）。
+- **现象**：狂暴层数只增不减，所以 Boss 一旦进入阶段 2 就**永久**保持红光。
+  GDD 写的是「Boss 身体泛红光（持续整段狂暴）」，四重信号里的「泛红」本应能区分
+  「刚脉冲过一次」和「只是层数还挂着」。
+- **建议**：红光改成随狂暴脉冲**闪一下再回落**，或者层数徽章之外再加一个「层数 2」的独立态；
+  不影响判定（tint 是纯表现层），可在后续打磨任务里做。
+
+## 5. 结论
+
+- **全量回归：10/10 通过**（最终一轮逐套退出码全 0，产物在各自的 `evidence/` 目录）。
+- **产品逻辑：与 GDD v1.3 一致。** 难度三档、初始技能六选一 + 随机、四种低威胁杂兵、
+  狂暴双轨（阶段轨保底 ≥2 次 + 时间轨 45/30s）、Boss 阶段同屏预算（普通怪 36 / 随从 12 独立）、
+  随从拒绝不播预警、Boss 登场清场照常结经验 —— 全部在真实运行时里复核通过。
+- **但验收结论：REJECT（暂不可验收）。** 原因不是逻辑，而是**本任务交付的两块玩家可见内容
+  在屏幕上不成立**：
+  1. 标题界面的「初始技能」面板一展开就把游戏标题和「返回」按钮切成两半（问题 1）；
+  2. 暂停菜单里的「本局难度 / 初始技能」两行完全落在面板之外，玩家读不到（问题 2）。
+- **建议的收尾路径**：先修问题 1 与问题 2（同一处根因：固定高度面板 + `justify-content:center`
+  的顶部裁切 + 新增内容把溢出区占满），再补一条**回归断言**把这两点钉住，例如：
+  「标题面板展开初始技能面板后，`<h2>` 的 `rect` 必须完整落在面板的 `rect` 内、
+  所有按钮的 `rect.bottom` 必须 ≤ 面板 `rect.bottom`」，
+  以及「暂停菜单的 `.vg-pause-info` 的 `rect` 必须落在面板 `rect` 内」——
+  这类断言应当能进 `tests/test_hud_menus/`。
+- 问题 3 / 4 / 5 / 6 不阻断本任务验收，建议记入后续打磨任务。
+
+## 6. 审查产物
+
+`.vibegame/tasks/009-009-prep-tuning-fodder/evidence/`：
+
+| 文件 | 内容 |
+|---|---|
+| `review_title_difficulty_panel.png` | 标题 · 难度面板（正常，三档 + 卡面文案） |
+| `review_title_starter_panel_CLIPPED.png` | 标题 · 初始技能面板（**问题 1**：标题与「返回」被切） |
+| `review_pause_menu_INFO_ROWS_OFFSCREEN.png` | 暂停菜单（**问题 2**：只读两行在屏外） |
+| `review_result_screen.png` | 结算界面（难度档位 / 初始技能可见；问题 3 的溢出） |
+| `review_fodder_zoom.png` | 四种杂兵放大对照（问题 4） |
