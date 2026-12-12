@@ -918,7 +918,9 @@ export default class WaveDirector extends Node {
   /** Every orb on the field flies to the player (the boss arrival). */
   _flyOrbsToPlayer() {
     for (const orb of this.sceneTree?.findByTag?.('xp_orb') || []) {
-      orb?.forceHoming?.()
+      // The orbs of the last supply fly fast: they have to be settled right
+      // away, not after a slow flight across the arena (prd.md 9.1).
+      orb?.forceHoming?.(true)
     }
   }
 

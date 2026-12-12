@@ -39,10 +39,21 @@ export default class XpOrb extends MagnetOrbModule {
 
   // === public API ===
 
-  /** Send the orb to the player no matter how far away it is. */
-  forceHoming() {
+  /**
+   * Send the orb to the player no matter how far away it is.
+   *
+   * With `immediate` the orb flies faster than the magnet would carry it:
+   * the supply of the boss arrival has to be settled right away, not after
+   * a slow flight across the arena (prd.md 9.1).
+   * @param {boolean} [immediate] a fast flight
+   */
+  forceHoming(immediate = false) {
     this._forcedHoming = true
     this.state = 'homing'
+    if (immediate) {
+      this._maxSpeed = 2400
+      this._acceleration = 6000
+    }
   }
 
   /** The orb is picked up: hand the value over and remove the node. */
