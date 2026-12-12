@@ -133,9 +133,16 @@ rt.eval(
     "sceneTree.nodes.get('progression').spawnOrb(p.x + 60, p.y, 5);"
     "return 'ok';"
 )
-rt.continue_frames(40)
+rt.continue_frames(2)
+# The difficulty scales the value of an orb, so the expectation reads the
+# value the orb actually carries instead of a hardcoded one.
+orb_value = rt.eval(
+    "const o = sceneTree.findByTag('xp_orb')[0];"
+    "return o ? (o.runtimeState().value || 0) : 0;"
+)
+rt.continue_frames(38)
 after = rt.state()
-check(after["run"]["xp"] == before["run"]["xp"] + 5,
+check(after["run"]["xp"] == before["run"]["xp"] + orb_value,
       f"an orb inside the magnet range is collected ({before['run']['xp']} -> {after['run']['xp']})")
 check(after["run"]["pickups"] == before["run"]["pickups"] + 1,
       f"the pickup is counted ({before['run']['pickups']} -> {after['run']['pickups']})")

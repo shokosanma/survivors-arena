@@ -87,6 +87,12 @@ class Suite:
         """Title -> combat, then let the first spawns settle."""
         self.rt.eval('sceneTree.nodes.get("overlay")._handleAction("title", "startRun"); return "ok";')
         self.rt.continue_frames(4)
+        # A run starts with one active skill (the starter skill the player
+        # picked), and it fires on its own. The skill suite measures one
+        # skill at a time, so every skill starts locked - `set_skill` and
+        # `solo_skills` switch the ones a scenario needs back on.
+        for skill_id in ALL_SKILLS:
+            self.rt.lock_skill(skill_id)
 
     def quiet_field(self):
         """Stop the wave spawning and empty the field (the roster stays live)."""

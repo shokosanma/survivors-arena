@@ -106,7 +106,11 @@ suite.rt.continue_frames(40)
 total_final = experience_total()
 check(total_final["onField"] == 0,
       f"the orbs of the field flew to the player ({total_final['onField']} left)")
-check(total_final["total"] >= total_before["total"] + 9 * CHARGER_XP + on_field_before,
+# `total_before["total"]` is the collected experience **plus** the experience
+# that is still lying on the field, so the on-field part must not be added a
+# second time here: the expectation is the experience the player owns plus
+# the experience of the field plus the experience of the cleared monsters.
+check(total_final["total"] >= total_before["collected"] + on_field_before + 9 * CHARGER_XP,
       f"the experience of the field was settled ({total_before['total']} -> {total_final['total']})")
 suite.dump("boss_budget_arrival.json", {
     "ordinary": ordinary, "totalBefore": total_before, "totalAfter": total_after,
@@ -137,10 +141,13 @@ suite.summon_boss()
 suite.lock_all_skills()
 suite.make_player_untouchable()
 ordinary_cap = suite.field("wave_director", "bossOrdinaryCap")
+# The boss arrival trims the field but keeps a few ordinary monsters, so
+# the slots are filled up to the cap - not over it.
+already = len(suite.ordinary_enemies())
 suite.rt.eval(
     "const d = sceneTree.nodes.get('wave_director');"
     "for (let i = 0; i < %d; i++) d.debugSpawn('charger', 400 + (i %% 40) * 50, 1500);"
-    "return 'ok';" % ordinary_cap
+    "return 'ok';" % max(0, ordinary_cap - already)
 )
 suite.rt.continue_frames(4)
 check(len(suite.ordinary_enemies()) == ordinary_cap,

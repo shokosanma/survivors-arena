@@ -166,15 +166,34 @@ print("== the storm fires once (Edge 15) ==")
 state = boss()
 check(state["stormUsed"] is True, f"the storm is spent ({state['stormUsed']})")
 rt.eval("const b = %s; return b.debugTriggerStorm();" % BOSS)
+# Park the player away: the boss is in phase 3 with the berserk phase track
+# (two stacks), so it hits much harder than it used to. The player is still
+# hurt by the storm of the previous scenario, and a player that dies here
+# would end the run and take the boss off the field with it - the scenario
+# only has to prove that the storm does not start again.
+suite.move_player(1800, 1500)
 suite.tick(3.0)
 state = boss()
 check(state["state"] not in ("stormWarn", "storm"), f"the storm did not start again ({state['state']})")
 check(state["stormUsed"] is True, "the flag is still spent")
 
 print("== the berserk clock survives a phase switch (Edge 17) ==")
-# Park the player far away: the returning blade would otherwise grind the
-# boss down while the test looks at the berserk clock.
+# A fresh boss: the storm scenarios above pushed the boss into phase 3, and
+# the phase track has already handed out its berserk layers. The clock has
+# to be measured on a boss that starts without a single layer, otherwise the
+# phase floor of the earlier scenarios would be counted twice.
+suite.reset()
+suite.start_combat()
+summon_boss()
+# Park the player far away and make it untouchable: the returning blade
+# would otherwise grind the boss down while the test looks at the berserk
+# clock, and the boss sits in phase 3 with the berserk phase track (two
+# stacks), so it hits much harder than it used to. `debugSetHp(1.0)` below
+# drops the boss back to phase 1, and a phase switch re-arms the sand storm
+# - a player that dies here would end the run and take the boss off the
+# field with it.
 suite.move_player(1800, 1500)
+rt.eval("sceneTree.nodes.get('player').debugSetInvuln(9999); return 'ok';")
 rt.eval("const b = %s; b.debugSetHp(1.0); return 'ok';" % BOSS)
 suite.tick(0.2)
 rt.eval("sceneTree.nodes.get('wave_director').debugSetBossElapsed(61); return 'ok';")

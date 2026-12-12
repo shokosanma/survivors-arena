@@ -180,6 +180,16 @@ for tier, data in TIERS.items():
              "the damage the player takes")
 
     # The monster side follows the tier.
+    # The wave is still running and fills the field on its own, so the
+    # roster is cleared first: the scenario measures the spawned charger,
+    # not the spawns of the campaign row.
+    suite.rt.eval(
+        "const d = sceneTree.nodes.get('wave_director');"
+        "d.stop(); d._clearEnemies();"
+        "d.active = true;"
+        "d.lastDespawn = null;"
+        "return 'ok';"
+    )
     suite.spawn("charger", 1300.0, 900.0)
     suite.rt.continue_frames(3)
     chargers = suite.enemies_of("charger")

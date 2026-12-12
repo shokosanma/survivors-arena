@@ -51,10 +51,16 @@ class Suite:
         """Title -> combat, then let the first spawns settle."""
         self.rt.eval('sceneTree.nodes.get("overlay")._handleAction("title", "startRun"); return "ok";')
         self.rt.continue_frames(4)
-        # A run starts with the returning blade at Lv1, and the blade cuts
-        # every monster inside its ring. The monster suite measures the
-        # monsters themselves, so the blade is locked.
-        self.rt.lock_skill("returning_blades")
+        # A run starts with one active skill (the starter skill the player
+        # picked) and that skill cuts every monster inside its reach. The
+        # monster suite measures the monsters themselves, so every active
+        # skill is locked. A scenario that needs a skill switches it back on
+        # with `unlock_skill`.
+        skill_ids = self.rt.eval(
+            "return Object.keys(sceneTree.nodes.get('build_state').runtimeState().skills);"
+        ) or []
+        for skill_id in skill_ids:
+            self.rt.lock_skill(skill_id)
 
     def quiet_field(self):
         """Stop the wave spawning and empty the field (the roster stays live)."""
