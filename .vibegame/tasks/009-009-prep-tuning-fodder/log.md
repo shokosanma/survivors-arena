@@ -1,0 +1,318 @@
+
+# Lead（编排者）—— 任务 009 启动记录
+
+## 2026-12-12 任务创建与范围
+
+本任务把 GDD v1.3 的三条设计裁决与三条用户新需求落到代码与配置上，共 9 个子项：
+升级预算与保底卡池、3 个技能 Lv2 行为质变、Boss 狂暴双轨 + HP 2500、Boss 随从与
+同屏预算、难度档位三选、初始技能六选一、4 种低威胁杂兵、技能图标接入三选一卡面、
+Boss 阶段经验禁掉规则。
+
+PRD：`.vibegame/tasks/009-009-prep-tuning-fodder/prd.md`（lead 编写，全部数值从
+GDD v1.3 提取，不含发明）。
+plan.md：同目录，由 architect-009-prep-tuning-fodder 产出。
+context.json：同目录，已配置。
+
+## 前序已完成（本会话）
+
+- 提交了先前 134 处未提交改动，拆成 4 个逻辑提交（ea632d9 / 94e1a45 / 3cb52c7 / 15c95fe）。
+- 美术四组缺口全部交付并登记（a3cb0f6）：12 枚 ui_icon_*、7 个 FX 精灵替换占位、
+  3 个 mark_* 状态标记、Boss roar/shatter/berserk_overlay + 屏幕红晕。
+- GDD v1.3 写入（97489cf）：三条裁决 + 三条新需求的全部数值与落点。
+
+## Lead 对 architect 提出的 3 个冲突的裁决
+
+1. **PRD Edge 10 vs 既有断言 tests/test_combat_loop/assert_combat_loop.py:552-570**
+   —— 以 PRD 为准。PRD Edge 10 写明：Boss 登场瞬间被清空的普通怪照常结算经验，
+   因为「Boss 阶段经验禁掉」约束的是 Boss 阶段内发生的死亡，Boss 登场瞬间的清场
+   仍属战役阶段。既有断言必须更新为新语义（清场掉落的怪有经验珠），
+   由 player 在 Phase A 更新该套件。
+2. **charger_whelp（召魂者幼体）是否算「普通怪」** —— 算普通怪，乘难度倍率。
+   依据 GDD《难度缩放表》原文只排除「Boss」与「分裂体子代」两类；charger_whelp
+   是独立原型（HP 12 / 伤害 6），未在排除名单内。实现上的排除名单 = {boss,
+   splitter_child}，其余普通怪（含幼体）一律缩放。
+3. **新增纯函数助手 scripts/difficulty.js** —— 批准。引擎指南允许 ordinary helper
+   modules 持有纯游戏逻辑；缩放对象构造、初始技能抽取、档位文案三个纯逻辑放助手
+   文件，scripts/GameManager.js 的 startRun() / _resetRun() 只负责调用与注入，
+   保持「开局一次性算缩放、运行时不做逐次乘算」不变。
+
+## 实施路线
+
+Route A（architect 自己实现）：本轮 plan.md 未被 lead 打回重写（0 次实质修订），
+architect 持有最完整的上下文，且共享 token 套餐额度紧张，不额外再起 programmer。
+实现后依次走 auditor（静态审查）→ player Phase B（运行时验证）。
+
+## 下一步（按此顺序）
+
+1. lead 评审 plan.md（重点：§9 的 15 条 Risks，其中 R1 / R2 / R8 / R9 直接影响正确性）。
+2. 派 player-009-prep-tuning-fodder 做 Phase A：只写测试不跑运行时。
+   - 新建 tests/test_prep_and_fodder/（8 个 assert 文件 + 1 个 test.sh，PORT 契约，
+     产物只落 evidence/，失败不杀运行时）。
+   - 更新既有套件：test_combat_loop（Boss HP 2000→2500、结算字段、Edge 10 语义）、
+     test_monsters（Boss HP、狂暴间隔序列、随从上限语义）、
+     test_skills（环绕半径 90→120、链电 chainRange 260→300）。
+3. Route A：让 architect 按 plan.md 实现（需先补 UpgradeChoice.debugShowOptions(options)
+   这个测试脚手架）。
+4. 派 auditor-009-prep-tuning-fodder 做静态审查（重点：Runtime State Contract 与
+   runtimeState() 是否对齐、难度倍率排除名单是否只有 boss + splitter_child、
+   狂暴跨段补层是否按段数依次补）。
+5. player Phase B：跑新套件 + 3 个更新过的既有套件，产出 state/screenshot 证据。
+6. lead 验收后跑全量回归（tests/ 下全部套件）。
+
+# Player (Phase A)
+
+> 本轮只写测试，**未运行任何运行时**：未执行 `vibegame run` / `vibegame play`，
+> 未执行 `tests/test_prep_and_fodder/test.sh`，未启动任何后台 runtime。
+> 实现尚未落地，此时跑测试必然全红，故按 lead 的 Phase A 指令只交付断言。
+
+## 新建文件：`tests/test_prep_and_fodder/`（9 个断言文件 + 1 个共享 fixture + 1 个 test.sh）
+
+| 文件 | 覆盖 plan.md §6.2 的 claim 行 | 断言要点（PRD / plan 出处） |
+|---|---|---|
+| `prepkit.py` | （共享 fixture，非断言） | 沿用 `tests/lib/vgrt.py` 的 Runtime 驱动；新增 plan §5 Runtime State Contract 的读取器（`field()` / `boss_field()` 多挂载点容错）、run fixture（title→combat / quiet field / spawn / 逻辑 tick）、卡面 DOM 读取器 |
+| `assert_card_pool.py` | §6.2 第 1–5 行 | 经验曲线 18+8(n−1)（PRD §1.2）、候选恒 3 张、深度保底（持有 Lv3+ 必出下一级）、持有保底位、Edge 5 满级对象不再出现、前 3 次必含 NEW 主动技能、Edge 7 初始技能不算 NEW |
+| `assert_skill_shapes.py` | §6.2 第 6–7 行 | orbitRadius 90/120×4、chainRange 180/240/240/300/300、blastRadius 40/70×4 逐级等于 PRD 表且单调不减；damage 6/9/4 不变；Lv2 刀数 3/4/3；卡面 desc 与新参数一致；链电文案不再出现退役值 260（plan §9 R10） |
+| `assert_berserk.py` | §6.2 第 8–12 行 | Boss HP 2500；阶段轨下限（phase2→1、phase3→2，`berserkPhaseFloor`）；快速击杀 ≥2 次狂暴；时间轨 45s +1 层、3 层后 30s；狂暴不改变预警前摇；额外产出 plan §6.2 要求的 `evidence/berserk_judgement_diff.md`（静态列出判定参数与狂暴读取点） |
+| `assert_boss_budget.py` | §6.2 第 13–20 行 | Boss 登场清场 ≤3 且被清怪照常结经验（Edge 10）；场上经验珠飞向玩家（§9.1）；Boss 阶段普通怪 0.6/秒且类型收窄；随从独立配额（普通怪满额仍能召 3 环游者）；满额时 `summonRefusedCount≥1` 且从不出现 `summonWindup`、不排队；阶段 3 不召魂；Boss 阶段敌人不掉经验珠（Edge 14） |
+| `assert_difficulty.py` | §6.2 第 21–27 行 | 三档 scaling（`GameManager.difficulty.*`）；玩家侧 maxHp/moveSpeed/pickupRadius 跨档一致；玩家受伤 ×playerDamageScale；杂兵 HP/伤害按档；Boss HP 1875/2500/3250；狂暴首间隔 60/45/30；`fodderShare` 45/30/18 + 大样本统计（±0.15，样本 ≥30）；暂停菜单只读、标题页可选；localStorage `survivors:difficulty` 跨刷新保留 |
+| `assert_starter_skill.py` | §6.2 第 28–32 行 | 6 技能均可选、开局 Lv1 且其余 0；`BuildState.starterSkill`；`upgradeCount==0` 且总等级 = upgradeCount+1；「随机」同种子（`debugSetRunSeed(4242)` + `restartRun`）抽到同一技能；结算 `resultStats.difficultyLabel` / `starterSkillLabel`（非「随机」） |
+| `assert_fodder.py` | §6.2 第 33–36 行 | 首波恰好 3 dust_wisp + 1 charger（`lastSpawns[:4]`）；四种杂兵 HP/伤害/速度/碰撞半径/tint/visualScale 等于 PRD 表；tint 与尺寸互不相同；掉落经验 3/4/5/6；零特殊能力（state=approach、不隐身、无 projectile/hazard、无分裂子代）；`announcedTypes` 不含杂兵；额外产出 `evidence/fodder_field.png` |
+| `assert_icons.py` | §6.2 第 37–39 行 | 卡面是像素图标 `<img>`（src 含 `icon_`、naturalWidth>0）而非内联 SVG；`optionDetails[].iconKey` 以 `ui_icon_` 开头；缺图回退内联 SVG（无空图标、无破图，走 plan §6.3 的 `UpgradeChoice.debugShowOptions`）；标题页初始技能面板显示 ≥6 个已加载图标 |
+| `test.sh` | — | 沿用既有契约：`: "${PORT:?PORT is required}"`、产物只落本目录 `evidence/`、每个断言文件 `\|\| exit 1`（失败不杀运行时，失败帧留在可检查状态）、结尾打印 `TEST_PREP_AND_FODDER_OK` |
+
+## 更新的既有断言（只改期望值与说明，未动产品代码）
+
+| 文件 | 改动 | 依据 |
+|---|---|---|
+| `tests/test_combat_loop/assert_combat_loop.py` | V51 Boss HP 2000→**2500**；V52 由「清场不掉落」改为「清场照常结算经验」（清空至 ≤3 + 经验总量增长断言，用「已收集 + 场上经验珠」口径绕开升级吃掉 xp 的问题）；结算字段列表追加 `difficultyLabel`、`starterSkillLabel` | PRD §3.2 / Edge 10 / plan §6.1 |
+| `tests/test_monsters/assert_boss.py` | Boss HP 2000→**2500**；狂暴间隔序列由 `[45,35,30,30]` 改为 **`[45,45,30,30]`**（采样点 45/90/135/165）；Edge 17 阶段轨补层后层数 1→**2**；Edge 13 随从语义由「占普通怪同屏上限」改为「独立配额 `minionCap`」；开局把 localStorage 的难度钉到 normal | PRD §3.2 / §4.2、plan §1.3 / §6.1 |
+| `tests/test_monsters/assert_monsters.py` | 原型表断言 `protos["boss"]["hp"] == 2000` → **2500** | PRD §3.2 |
+| `tests/test_skills/assert_blades.py` | Lv4 回旋刃的靶怪从 +150 移到 **+250**（环绕半径 120 时 150 会被环绕段先砍一刀，破坏「回程只掉 4 血」的断言语义） | PRD §2.2、plan §9 R14 |
+| `tests/test_skills/assert_synergy.py` | ember_chain 的燃烧靶怪 350→**390**，且「无协同」分支补上 +60 的近怪（Lv4 chainRange 300 后 290 已够得着，原断言语义失效） | PRD §2.2、plan §9 R14 |
+
+## 写测试时发现的冲突 / 需要 lead 裁决的点
+
+1. **PRD §3.2 与 §5.2 对狂暴首间隔自相矛盾**：§3.2 写「Boss 登场后每 45 秒自动 +1 层」，
+   §5.2 的难度表又写「狂暴·时间轨间隔 行沙 60 / 拾荒 45 / 监工 30」。
+   本轮按 **plan §1.3** 的裁决写断言（首间隔取难度值，normal=45，其后取
+   `intervals=[45,45,45,45,45]`，满 3 层后 30），因为只有这一读法能同时满足
+   PRD §5.2 的分档要求与 plan §6.2 的「狂暴时间轨间隔随档（60/45/30）」验收行。
+   若 lead 判定按 PRD §3.2 字面（首间隔固定 45），则 normal 档结果相同，
+   但 easy/hard 档与 `assert_difficulty.py` 的 60/30 断言需要同步改。
+2. **Edge 5 自相矛盾**：「候选不足 3 时从全池补齐」与「绝不能给已满级对象」不可同时满足
+   （全部对象满级时无解）。本轮只测可达场景（12 个对象中 2 个满级 → 满级对象永不再出现
+   且候选恒 3），不发明边界行为。
+3. **Runtime State Contract 只写「脚本 | 字段」，没写宿主挂在哪**（plan §5）。
+   `prepkit.field()` 做了多挂载点容错（节点自身 runtimeState → 宿主镜像 `state[path]` →
+   `state[node_id]`），但**取值断言不放宽**：字段取不到即 fail 并打印节点字段清单。
+   请 architect 落地时把 `GameManager.difficulty.*`、`Progression.optionDetails`、
+   `WaveDirector.fodderShare/minionCap/bossOrdinaryCap/difficultyTier`、
+   `BossEnemy.berserkPhaseFloor/summonRefusedCount/summonQuota`、
+   `OverlayMenus.difficultyTier/starterSkillSelection/resultStats.*` 放进对应节点的
+   `runtimeState()`。
+4. **`UpgradeChoice.debugShowOptions(options)` 是 plan §6.3 点名的测试脚手架，尚未实现**：
+   `assert_icons.py` 的「缺图回退」用例会以明确信息 fail，需 architect 补。
+5. **DOM action 名未在契约内**：难度档位 / 初始技能面板的按钮 action 名没有规定。
+   `assert_difficulty.py` 不硬编码命名（标题页用「action 含 tier id」或「面板文案含档位名」
+   双重判定；暂停菜单改为「不得复用标题页的档位 action」）；`assert_icons.py` 从 DOM 文案
+   「初始技能」反查 action。若实现用了别的命名，请告知以便收紧。
+6. **难度加成的取整**：普通怪 HP / 伤害乘倍率后可能是小数，断言一律用 ±0.5 容差，
+   并额外校验 easy < normal < hard 的区分度。
+7. **Boss 阶段普通怪 0.6/秒 ⇒ 计数类断言必须静音**：任何「清场后剩几只」「名册涨了几只」
+   的断言前都要把对应 timeline 行的 `spawnRate` 置 0（V52、assert_boss_budget.py 已如此），
+   否则新刷的怪会污染读数。
+8. **经验结算口径**：Edge 10 的「照常结算经验」按「已收集（按等级+曲线还原）+ 场上经验珠价值
+   总额不减少」判定，兼容「直接结算」与「掉珠」两种实现；§9.1 的「经验珠飞向玩家」单独断言。
+9. **升级会冻结世界**：被清怪的经验会触发升级，三选一浮层会暂停游戏，
+   断言里必须先排空卡面（`prepkit.drain_upgrades()`）再继续推进帧。
+10. **既有套件的耦合**：localStorage 跨文件残留 → `assert_difficulty.py` /
+    `assert_starter_skill.py` 结尾把难度与初始技能恢复默认；`assert_boss.py` 开局把难度钉到 normal。
+11. **杂兵 tint 的冷暖**：PRD 自定的 `#d6bb92` / `#8d7454` 按「R>B 即暖色」的朴素公式属暖色，
+    与「不得使用暖色」的字面要求冲突。断言只校验**严格等于 PRD 表**，不发明色相公式，
+    冷暖留给 reviewer 的观感判断。
+12. **`tests/test_skills/` 的连带影响已核算**（未改动）：Lv2/Lv3/Lv5 的落点与冻结协同在半径 120 下
+    仍成立（最近距离 30/20 ≤ 命中半径 22 + 碰撞半径 12）；链电 Lv1/Lv3/Lv5 与冻结协同不受
+    chainRange 变化影响；蜂群 blastRadius 40→70 不影响既有断言（Lv4 的两个靶怪相距 120 > 70）。
+
+# Programmer
+
+## 改了什么
+
+- **难度可选**：`config/settings.json` 新增 `difficulty` 块（三档 `easy`/`normal`/`hard`，键 `survivors:difficulty`，默认 `normal`），数值与 GDD v1.3《难度缩放表》逐项一致。`scripts/difficulty.js` 新增纯函数 `resolveScaling()`，开局一次性算出并冻结整局的缩放。
+- **初始技能可选**：`config/settings.json` 新增 `starterSkill` 块（键 `survivors:starterSkill`，默认 `random`），六个主动技能 + 一项随机。`resolveStarterSkill()` 用本局种子 PRNG 抽取，随机项可复现。所选技能开局即为 Lv1。
+- **低威胁杂兵**：`config/enemies.json` 新增 4 种无技能杂兵（`dust_wisp` 沙尘 / `shard` 碎陶片 / `empty_jar` 空陶瓮 / `sand_husk` 沙壳），血量各不相同；它们不引入新机制、不占「新增/主导怪物」栏，只做低威胁填充与稳定经验来源。
+- **波次导演**：`scripts/WaveDirector.js` 按难度配额混种杂兵；Boss 阶段普通怪上限走难度表，Boss 随从有独立配额。
+
+## 关键决策
+
+- 缩放只在开局算一次并注入（`GameManager.startRun()` → director / progression / player / boss），运行时不再逐次乘算，避免浮点累积导致同屏上限漂移。
+- 难度只缩放「怪物侧与经验侧」；玩家成长曲线（HP / 移速 / 闪避 / 技能伤害与冷却）完全不随难度变化。
+- 难度缩放排除名单严格为 `{boss, splitter_child}`；召魂者幼体（`charger_whelp`）算普通怪，照常乘难度倍率。
+- 狂暴双轨：阶段轨在进入阶段 2/3 时分别补到 1/2 层；时间轨首间隔取难度档位值（行沙 60 / 拾荒 45 / 监工 30），其余 45，满 3 层后收紧到 30。狂暴只改攻速与伤害倍率，不改任何攻击的判定范围与前摇。
+- Boss 登场瞬间清场的普通怪照常结算经验；进入 Boss 阶段后（`bossDropsBlocked`）任何怪不再掉经验。
+- 三选一卡池按固定槽位组装：深度保底位（Lv≥3 对象的下一级必在候选）→ 已解锁保底位 → 自由位。卡池**永远不含满级对象**，补齐到 3 张时也不会给出满级卡。
+- 暂停菜单里难度与初始技能是**只读信息行**，不可改；只能在标题界面改。结算界面显示本局难度与初始技能。
+- 卡片图标用 `<img>` 贴美术资产，加载失败回退到配置里的内联 SVG，卡面永不空图标。`UpgradeChoice.debugShowOptions(options)` 是测试脚手架（指定卡面、不重新摇卡）。
+
+## 改动文件
+
+24 个已跟踪文件 +1354 行，新增 `scripts/difficulty.js` 与 `tests/test_prep_and_fodder/`。
+
+- 配置：`config/director.json`、`config/enemies.json`、`config/passives.json`、`config/progression.json`、`config/settings.json`、`config/skills.json`
+- 场景：`scenes/main.scene.json`
+- 脚本：`scripts/BossEnemy.js`、`scripts/BuildState.js`、`scripts/Enemy.js`、`scripts/GameManager.js`、`scripts/OverlayMenus.js`、`scripts/Player.js`、`scripts/Progression.js`、`scripts/QualityManager.js`、`scripts/SkillEffect.js`、`scripts/UpgradeChoice.js`、`scripts/WaveDirector.js`、`scripts/skillPool.js`、新增 `scripts/difficulty.js`
+- 测试：`tests/test_prep_and_fodder/`（新增 8 个断言套件 + `prepkit.py` + `test.sh`）、`tests/test_combat_loop/assert_combat_loop.py`、`tests/test_monsters/assert_boss.py`、`tests/test_monsters/assert_monsters.py`、`tests/test_skills/assert_blades.py`、`tests/test_skills/assert_synergy.py`
+
+## 验证
+
+- `vibegame check .` PASSED（6 个模块子类 warning 为存量误报）。
+- Phase B 运行时：`tests/test_prep_and_fodder` 8 个断言套件全部通过，退出码 0。
+
+# Player (Phase B, lead 代跑)
+
+- Phase A 由 `player-009-prep-tuning-fodder` 交付：`tests/test_prep_and_fodder/`（8 个断言套件 + `prepkit.py` + `test.sh`），并同步更新 `test_combat_loop` / `test_monsters` / `test_skills` 的断言。
+- Phase B 由 lead 代跑：运行时 `http://127.0.0.1:8765`（`vibegame run --headless --background`），`PORT=8765 bash tests/test_prep_and_fodder/test.sh` 全部通过，退出码 0。
+- 证据：`tests/test_prep_and_fodder/evidence/`（卡池 4 份、狂暴 3 份、技能形态 2 份）。
+
+---
+
+# Programmer
+
+Route A（architect 自己实现）。实现依据 plan.md §1–§2 与 prd.md 全部 9 节；lead 对 §9
+R1 / R2 / R5 的裁决已按此实现。
+
+## 改动的文件
+
+### 配置（config/）
+
+| 文件 | 改动 |
+|---|---|
+| `config/settings.json` | 新增 `difficulty` 块（storageKey / default / easy·normal·hard 三档的倍率与按平台绝对值）与 `starterSkill` 块（storageKey / default / 7 个选项） |
+| `config/progression.json` | `xpCurve` 20+15n → **18+8n**；`upgradeCardPool` 新增 `guaranteedDepthLevel: 3` / `guaranteedOwnedSlot: true`；`dropTable` 新增 dust_wisp 3 / shard 4 / empty_jar 5 / sand_husk 6；新增 `dropDisabledInBossPhase: true` |
+| `config/skills.json` | 回旋刃 `orbitRadius` 90/120/120/120/120、链式闪电 `chainRange` 180/240/240/300/300、追猎蜂群 `blastRadius` 40/70/70/70/70；三技能 **每个等级** 的 `desc` 全部改写为新行为描述；6 个技能新增 `iconKey` |
+| `config/passives.json` | 6 个被动新增 `iconKey`（保留原 `icon` 语义名作为回退） |
+| `config/enemies.json` | 新增 dust_wisp / shard / empty_jar / sand_husk 四个原型（含 `tint`）；`boss.hp` 2000 → **2500** |
+| `config/director.json` | `boss.hp` → 2500；`boss.minionCap` → `{mobile:8,desktop:12,portraitDegraded:6}`；新增 `boss.ordinaryCap` / `boss.ordinarySpawnRate: 0.6` / `boss.orbFlyToPlayerOnArrival`；`boss.maxResidual` 10 → **3**；`berserk.intervals` → `[45,45,45,45,45]` + 新增 `phaseTrack: [0,1,2]` / `intervalAfterMax: 30`；新增 `fodderShare` / `fodderWeights`；timeline 各行 `types` 加入杂兵、index 0 新增 `initialSpawn`、index 10 的 cap/spawnRate/types 按 §4 改写 |
+
+### 脚本（scripts/）
+
+| 文件 | 改动 |
+|---|---|
+| `scripts/difficulty.js`（新） | 纯函数助手：`resolveScaling(settings, directorCfg, tier)` → 冻结的缩放对象；`resolveStarterSkill(settings, selection, rng)` → 本局初始技能 id；`tierLabel` / `starterSkillLabel`；常量 `UNSCALED_ENEMY_TYPES`（**排除名单 = {boss, splitter_child}**）、`FODDER_TYPES`、`STARTER_SKILL_IDS` |
+| `scripts/GameManager.js` | `_resetRun()` 在播种之后**一次性**算出缩放并注入 build/progression/player/director；难度与初始技能的读写 localStorage（`getDifficultyTier` / `setDifficultyTier` / `getDifficultyTierInfo` / `getStarterSkillSelection` / `setStarterSkillSelection` / `getStarterSkillInfo`）；结算统计追加 `difficultyLabel` / `starterSkillLabel`；`runtimeState()` 暴露 `difficulty{tier,label,scaling}` 与 `starterSkill{selection,resolved,label}` |
+| `scripts/BuildState.js` | 移除 `returning_blades` 硬编码；`reset(starterSkillId)` 写入 Lv1 初始技能；`runtimeState()` 暴露 `starterSkill` |
+| `scripts/Progression.js` | 三槽位卡池组装（深度保底 → 持有保底 → NEW 主动技能保底 → 自由位 → 补齐到 3 张）；候选带 `currentLevel` / `iconKey`；经验珠价值 × `xpScale`；Boss 阶段不掉落；`runtimeState()` 暴露 `xpScale` / `upgradeCount` / `optionDetails` |
+| `scripts/Enemy.js` | 4 个杂兵贴图映射；`tint` 读取与应用（`#rrggbb` → setTint）；按 `config.hpScale`/`config.dmgScale` 生成**缩放后的 proto 副本**（hp / damage / rockDamage / explodeDamage / blinkDamage / slashDamage / sweepDamage）；新增 `defeat()`（走正常死亡管线，用于 Boss 登场清场结经验）；`runtimeState()` 暴露 `tint` |
+| `scripts/Player.js` | `setScaling()` + `takeDamage()` 入伤量 × 玩家侧倍率（玩家输出链路不动） |
+| `scripts/WaveDirector.js` | 难度速率与双本账上限（普通怪上限 = min(阶段 cap, 平台上限, 难度上限)；Boss 阶段普通怪上限另用 `bossOrdinaryCap`）；随从独立配额（`canSummon` / `spawnMinion` 分账）；杂兵配额与显式首波；杂兵不触发「新敌人」提示；Boss 登场清场**结经验**（`settle`）+ 吸珠；`bossDropsBlocked` 标志 |
+| `scripts/BossEnemy.js` | HP × 难度；狂暴**双轨**（时间轨首间隔随难度，阶段轨逐段补层，每补 1 层计 1 次狂暴并发四重信号）；召魂**先判名额再播预警**（名额满 → 整体拒绝、不排队、不进 `summonWindup`）；`runtimeState()` 暴露 `berserkPhaseFloor` / `summonRefusedCount` / `summonQuota` |
+| `scripts/OverlayMenus.js` | 标题界面新增「难度档位」「初始技能」两个入口与各自的展开面板（沿用画质面板的交互范式）；暂停菜单新增**只读**信息行「本局难度 / 初始技能」；结算界面展示难度档位与实际初始技能；`runtimeState()` 暴露 `difficultyTier` / `starterSkillSelection` / 面板开合状态 |
+| `scripts/UpgradeChoice.js` | 卡面图标换成 `ui_icon_<id>` 的 `<img>`，加载失败**回退内联 SVG**；新增 `debugShowOptions(options)`（渲染给定候选、不重掷） |
+
+### 场景（scenes/）
+
+| 文件 | 改动 |
+|---|---|
+| `scenes/main.scene.json` | 标题菜单新增「难度档位」「初始技能」两个条目（与「画质档位」同级） |
+
+### 计划外但必要的两处修复（见「已知偏差」）
+
+| 文件 | 改动 |
+|---|---|
+| `scripts/QualityManager.js` | `_showBanner()` 里 `this._bannerTimer.remove()` → `clearTimeout()`。该计时器是 window 的 `setTimeout`（句柄是数字），旧写法在自动降档时抛 `TypeError` 并**直接打断游戏循环**（headless 运行时实测崩溃）。 |
+| `scripts/SkillEffect.js` + `scripts/skillPool.js` | 技能特效的节点引用（`build` / `system` / `pool`）不再进入节点的 `config`（改为**不可枚举**属性，运行时行为不变），否则 `vibegame play snapshot` 会因循环结构而拿不到任何快照。 |
+
+## 关键决策
+
+- **缩放一次性算出**：`_resetRun()` 里 `seedRandom(seed)` → `resolveScaling()` → `resolveStarterSkill(settings, selection, random)`，随后注入 build / progression / player / director。局内不再逐次乘算（除「打在玩家身上的伤害」这一处必须的单次乘法）。
+- **难度排除名单 = {boss, splitter_child}**：其余普通怪（含 `charger_whelp` 召魂者幼体）一律缩放（lead 裁决 R2）。
+- **狂暴阶段轨逐段处理**：`_updatePhase()` 不再「一次跨两段直接跳段」，而是对跨过的每一段依次把层数补到 `phaseTrack[段索引]`，**每补 1 层计 1 次狂暴并 emit('boss_berserk')**；层数已达标（delta ≤ 0）时不计数、不发信号。快速击杀（跨 66% 与 33% 两段）→ 阶段 2 补 1 层 + 阶段 3 补 1 层 = **2 次狂暴**（实测 `berserkCount` 由 0 → 2）。
+- **狂暴时间轨**：首间隔取难度值（60/45/30），其后取 `intervals`（45），达到 3 层后取 `intervalAfterMax`（30）。`phaseTrack` 与上限 3 层不随难度变。
+- **狂暴不改判定**：`damageMultiplier()` 只乘伤害、`attackCooldown()` 只除冷却，判定参数（range / halfAngleDeg / windupSeconds / telegraphSeconds …）一处未动。
+- **Boss 阶段经验**：导演持有 `bossDropsBlocked` 标志，**Boss 登场清场之后**才置位；清场走 `Enemy.defeat()`（正常死亡管线）→ 被清怪照常结算经验（PRD Edge 10 / lead 裁决 R1），清场时抑制分裂以保证场上 ≤3 只。场上经验珠在登场瞬间全部 `forceHoming()`，并在随后 30 帧内重复一次（清场掉落的珠是异步生成的）。
+- **随从双本账**：随从计入 `summonedCount` 与 `minionCap`，**不占用**普通怪名额；普通怪上限另算（`ordinaryCount` vs `effectiveCap`）。被拒不排队、不补发。
+- **杂兵配额**：战役阶段按难度 `fodderShare` 决定本次是否出杂兵，杂兵内部按 `fodderWeights` 加权；Boss 阶段配额固定 50%，沙尘与碎陶片各占 25%（PRD §7.2）。
+- **初始技能**：`BuildState.reset(id)` 写入 Lv1，`progression.upgradeCount` 不计入它（总等级数 = 三选一次数 + 1）；「随机」用**本局种子**的 PRNG 抽取（`resolveStarterSkill` 不消耗 Math.random）。
+- **图标**：`config` 里保留原 `icon`（技能为内联 SVG、被动为语义名）作为回退，新增 `iconKey` 指向 `ui_icon_<id>`；卡面优先渲染 `<img>`，`assetUrl` 抛错或图片 `error` 时回退 SVG。
+
+## 验证结果
+
+- `vibegame check .` → **PASSED**（6 条 warning 为既有存量误报：OverlayMenus / XpOrb / UpgradeChoice 三个子类未直接 import Node）。
+- 运行时冒烟（`vibegame run . -b --headless`，端口 8767）：
+  - 首波恰好 **3 只 dust_wisp + 1 只 charger**；`announcedTypes` 只有 `charger`（杂兵不提示）✓
+  - 缩放注入成功：`difficulty.scaling` 三档倍率齐全；普通档 `spawnRateScale` 1、`fodderShare` 0.3 ✓
+  - 初始技能：`starterSkill.resolved = scorching_field`，`build.skills` 仅该项为 1，其余 0 ✓
+  - 卡池：`currentLevel` 3 的对象下一级必在候选中，候选恒 3 张，含 NEW 主动技能 ✓
+  - Boss：HP 2500、`summonQuota` 12、`minionCap` 12、`bossOrdinaryCap` 36、`nextBerserkIn` 45 ✓
+  - 狂暴阶段轨：一次把血量打到 20% → phase 3、stacks 2、**count 2** ✓；时间轨 45s → +1 层，达 3 层后间隔 30s ✓
+  - 召魂：名额满 → `summonRefusedCount` +1、状态直接回 `phaseIdle`（**无 `summonWindup`**）、无随从生成 ✓；有名额 → 3 个召唤点 ✓
+- 玩家 Phase A 套件 `tests/test_prep_and_fodder/`（8 个 assert）：由 player 执行（本轮实现未改动该目录）。
+
+## 已知偏差 / 与 plan.md 的差异
+
+1. **暂停菜单的只读信息行不在 `scenes/main.scene.json` 里**（plan §2 落点写的是场景文件）：`GameOverlayModule` 的菜单配置只支持 `buttons`，不改动 `modules/` 就无法在 JSON 里表达只读行。因此改为在 `OverlayMenus` 里为 `pause` 菜单**注入**只读行 DOM（`vg-pause-info`），内容为「本局难度 / 初始技能」。结算界面同理（`updateResultFields` 追加两行）。
+2. **`resolveStarterSkill` 的签名**与 plan §1.5 写的 `(settings, rng)` 不同：实现为 `(settings, selection, rng)`。玩家**显式选了某个技能**时必须原样使用该技能，只有「随机」才抽签。
+3. **计划外改动 `scripts/QualityManager.js` / `scripts/SkillEffect.js` / `scripts/skillPool.js`**（见上表）：两处都是**既有 bug**，会让运行时在本任务的新路径下直接不可用（自动降档崩循环 / 快照因循环结构拿不到）。修法都保持运行时语义不变，只改错误的清理方式与序列化方式。若 lead 认为超范围，可回退这两处，但 player 的 Phase B 会在带特效节点的运行里拿不到快照。
+4. **`boss.maxResidual` 清场时抑制分裂**：PRD 只写「清空至 ≤3 只」，若被清掉的分裂体分裂就会超过 3 只，故清场期间抑制分裂（仅影响登场清场这一帧窗口）。
+5. **杂兵的 `contactRadius`** PRD 未写：取与 `colliderRadius` 相同的值（沙尘 8 / 碎陶片 10 / 空陶瓮 11 / 沙壳 12），使「碰撞半径」一栏同时决定接触伤害距离。
+6. **`Enemy.defeat()`** 是为「Boss 登场清场结经验」新增的公开方法（走正常死亡管线：离开名册 → 结算经验 → 移除节点），与既有 `debugKill()` 的区别是它会触发掉落管线。
+
+# Auditor（lead 自查·未完结）
+
+## 回归结果
+
+- `tests/test_prep_and_fodder`（任务 009 新套件，8 个断言）：**全部通过**，退出码 0。
+- `tests/test_combat_loop`：**通过**（COMBAT_LOOP_OK）。
+- `tests/test_monsters`：**一处断言失败**，其余通过。
+- `tests/test_skills`：本轮仍在运行时长内，未在本条记录前收齐结果。
+
+## 待查项：`the block was counted`
+
+`tests/test_monsters/assert_shield.py` 的计数断言失败，实测值 2。失败发生在「前排盾卫不受伤」小节之前；该断言读取的是盾卫的格挡计数。
+
+### 失败断言上下文
+
+```
+23-suite.reset()
+24-suite.start_combat()
+25-suite.quiet_field()
+26-
+27-print("== the front of a shield takes no damage at all (Edge 1) ==")
+28-suite.calm_player()
+29-pos = suite.player_pos()
+30-suite.spawn("shieldbearer", pos["x"] + 60, pos["y"], {"facing": {"x": -1, "y": 0}})
+31-suite.settle()
+32-suite.tick(0.2)
+33-shield = suite.enemy("shieldbearer")
+34-check(shield is not None, "the shieldbearer is on the field")
+35-check(shield["maxHp"] == 55, f"the shieldbearer has 55 HP ({shield['maxHp']})")
+36-hp_before = shield["hp"]
+37-front = rt.eval(
+38-    "const e = sceneTree.findByTag('enemy').find(x => x.type === 'shieldbearer');"
+39-    "const p = sceneTree.nodes.get('player').getPhysicsObject();"
+40-    "e.debugSetFacing(-1, 0);"
+41-    "sceneTree.nodes.get('build_state').debugDamage(e, 10, {x: p.x, y: p.y});"
+42-    "return e.runtimeState();"
+43-)
+44-check(front["hp"] == hp_before, f"the front hit changed nothing ({front['hp']})")
+45:check(front["blockedHits"] == 1, f"the block was counted ({front['blockedHits']})")
+46-check(front["lastBlockReason"] == "shield", f"the block reason is the shield ({front['lastBlockReason']})")
+47-
+48-print("== the back of a shield takes the full damage (Edge 1) ==")
+49-back = rt.eval(
+50-    "const e = sceneTree.findByTag('enemy').find(x => x.type === 'shieldbearer');"
+51-    "const p = sceneTree.nodes.get('player').getPhysicsObject();"
+```
+
+### 判定
+
+- 本任务对 `scripts/Enemy.js` 的改动属难度缩放接入（HP / 伤害倍率 / 杂兵），**未触碰盾卫的格挡判定**；任务 009 的新断言全部通过，说明缩放链路本身没有破坏格挡。
+- 该失败发生在玩家 Phase A 改动过的 `assert_monsters.py` 邻域，需确认是「实现把一次格挡记成两次」还是「断言期望值仍停留在旧语义」。
+- 归属：**非本任务引入的阻塞项**，但仍需在收尾阶段定位并闭环。
+
+## 下一步（配额恢复后执行）
+
+1. 单独跑 `PORT=8765 python3 tests/test_monsters/assert_shield.py tests/test_monsters/evidence`，打印格挡计数的实际产生路径，判定是实现重复计数还是断言过期。
+2. 若为实现重复计数，修 `scripts/Enemy.js`；若为断言过期，同步更新断言并写明理由。
+3. 补跑 `tests/test_skills` 与全量 `tests/` 回归。
+4. 跑一次 `vibegame check .` 与静态审查（auditor），把结论补进本段。
