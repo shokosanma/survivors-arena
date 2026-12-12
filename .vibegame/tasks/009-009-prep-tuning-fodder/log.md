@@ -364,3 +364,160 @@ R1 / R2 / R5 的裁决已按此实现。
 
 - `vibegame check .` PASSED（6 条 warning 为存量误报）。
 - 全套回归（`tests/` 下 test_skills / test_monsters / test_prep_and_fodder / test_combat_loop）逐套单独跑通。
+
+# Auditor
+
+> 静态审查（Route A 实现 + 收尾回归修复）。**未启动运行时、未跑任何测试、未改产品代码。**
+> 审查面：`prd.md` 全部 9 节 + Edge 1–15 + Terminal States；`.vibegame/GDD.md` v1.3 的
+> 《难度缩放表》《初始技能》《低威胁杂兵》《狂暴（双轨）》《Boss 阶段的同屏预算与随从规则》；
+> `plan.md` §1–§2 与 **§5 Runtime State Contract**；`.vibegame/spec/contracts/game_overlay.md`
+> Pattern 1；`.vibegame/spec/engine/index.md`；`modules/index.md`。
+> 变更面：`git diff 97489cf..HEAD`（含在途改动 d14fa1b / dea2c1b / dccf8f9 / 8b3fa60；工作树当前干净）。
+> 静态校验：`vibegame check .` → **PASSED**（6 条 warning 为存量误报：三个脚本继承 `modules/` 下的模块，模块不在 `scripts/`）。
+
+## 一、lead 点名的四项核对
+
+### (1) 与 prd.md / GDD v1.3 的一致性
+
+| 项 | 结论 | 落点（已逐值核对） |
+|---|---|---|
+| 难度三档数值 | ✅ 逐项一致 | `config/settings.json:33-81`：enemyHpScale 0.7/1/1.35、enemyDamageScale 0.6/1/1.4、playerDamageScale 0.75/1/1、spawnRateScale 0.75/1/1.25、enemyCap 40·60·26 / 60·90·40、bossOrdinaryCap 16·24·10 / 24·36·16、bossMinionCap 4·6·3 / 8·12·6、bossHpScale 0.75/1/1.3、berserkIntervalSeconds 60/45/30、xpScale 1.15/1/0.85 —— 与 PRD §5.2 / GDD《难度缩放表》逐格相同 |
+| 缩放只算一次 | ✅ | `scripts/GameManager.js:517`（`_resetRun` 内 `resolveScaling`）→ `scripts/difficulty.js:78-101`（`Object.freeze` 的缩放对象）→ 注入 `Progression.setScaling` / `Player.setScaling` / `WaveDirector.setScaling` 与 Boss 的 `hpScale`+`berserkIntervalSeconds`（`scripts/WaveDirector.js:839-845`）；运行路径无二次乘算 |
+| 玩家侧不缩放 | ✅ | `scripts/Player.js:93-99` 只乘"打在玩家身上的"入伤；`BuildState.dealDamage` 链路未动（Edge 9） |
+| 初始技能 | ✅ | `config/settings.json:83-95`（6 技能 + random，键 `survivors:starterSkill`）；`scripts/difficulty.js:115-125` 用传入 PRNG 抽；`scripts/GameManager.js:517-521` **播种之后**解析（Edge 6 ✅）；`scripts/BuildState.js:236-247` `reset(id)` 写 Lv1、移除 `returning_blades` 硬编码；`scripts/Progression.js:257-295` `isNew = (level === 0)` ⇒ 初始技能不计入 NEW 保底（Edge 7 ✅）；结算显示实际抽中的技能（`scripts/GameManager.js:281` → `scripts/OverlayMenus.js:80-81`） |
+| 4 种无技能杂兵 | ✅ 逐格一致 | `config/enemies.json:178-238`：HP 8/14/20/26、伤害 2/3/4/5、速度 55/75/45/65、碰撞半径 8/10/11/12、经验 3/4/5/6、`behavior` 全为 `approach`、`visualScale` 0.5/0.7/0.85/0.9；tint `#d6bb92`/`#9d9182`/`#93a49b`/`#8d7454` 全为冷/中性色（Edge 12 ✅）。贴图映射 `scripts/Enemy.js:28-31`；tint 应用 `scripts/Enemy.js:306-320`；**不进 announcedTypes**：`scripts/WaveDirector.js:577-585`（Edge 11 ✅）；经验 `config/progression.json:22-33` |
+| 首波 | ✅ | `config/director.json:14` `initialSpawn ["dust_wisp","dust_wisp","dust_wisp","charger"]`，`initialCount: 3` 保留但不再用于首波（`scripts/WaveDirector.js:587-604`） |
+| 狂暴双轨 | ✅ | `config/director.json:206-214`：`phaseTrack [0,1,2]` / `intervalAfterMax 30` / `intervals [45,45,45,45,45]` / `maxStacks 3`。时间轨首间隔随难度：`scripts/BossEnemy.js:91-97`（首间隔 = `berserkIntervalSeconds`，其余取 `intervals`）⇒ 60/45/30；满 3 层后 30：`scripts/BossEnemy.js:174-182`。阶段轨：`scripts/BossEnemy.js:887-895` **跨段逐段补层** + `:913-930` 每补 1 层计 1 次狂暴并发四重信号。**≥2 次保证成立**：`_updatePhase()` 在 `_die()` 之前调用（`scripts/BossEnemy.js:196-201`），HP→0 ⇒ ratio 0 ⇒ phase 3 ⇒ crossed 2、3 各补一层。狂暴只改伤害/冷却（`:840`、`:846`），不改范围/前摇/预警 ✅（PRD §3.3） |
+| Boss HP 2500 | ✅ | `config/enemies.json:239-241` 与 `config/director.json:142` 同为 2500；`scripts/BossEnemy.js:39-42` 乘 `bossHpScale` ⇒ 1875 / 2500 / 3250 |
+| Boss 阶段普通怪上限 | ✅ | `scripts/WaveDirector.js:189-199` `effectiveCap = min(阶段 cap, 平台上限, 难度上限)`，Boss 行取难度 `bossOrdinaryCap`（Edge 1 ✅）；难度只乘 spawnRate 不乘 cap（`:609`，Edge 2 ✅）；`config/director.json:141-149` `ordinaryCap` / `ordinarySpawnRate 0.6` / `maxResidual 3` / `orbFlyToPlayerOnArrival` |
+| 随从独立配额 | ✅（但见问题 1） | `scripts/WaveDirector.js:140-143` `canSummon` 先判名额；`scripts/BossEnemy.js:508-518` **先判名额再进 `summonWindup`**（预警圈由该状态驱动 ⇒ 名额满时预警圈不出现，Edge 13 ✅）；阶段 3 无召魂分支 ✅ |
+| 三选一固定槽位 | ✅ | `scripts/Progression.js:203-255`：深度保底（`currentLevel ≥ 3`）→ 持有保底（仅当深度保底为空）→ NEW 主动技能保底（前 3 次）→ 自由位 → 补齐到**恒 3 张**；`buildCardPool` 过滤满级对象（Edge 5 ✅）。经验曲线 `config/progression.json:5-6` = 18 + 8(n−1)，`scripts/Progression.js:70-76` ✅；9 种原怪经验值与 orbValue 未动 ✅ |
+| Boss 阶段经验禁掉 | ✅ | `config/progression.json:35` `dropDisabledInBossPhase: true`；`scripts/Progression.js:170-176` 在 `director.bossDropsBlocked` 时不再掉落；Boss 登场清场**先结算后置位标志**（`scripts/WaveDirector.js:853-855`）⇒ Edge 10 成立；`scripts/WaveDirector.js:925-935` + `scripts/XpOrb.js:45-66` 一次性结算并吸珠（PRD §9.1） |
+
+### (2) plan.md §5 Runtime State Contract 逐字段对齐
+
+**22 / 22 字段全部存在且取自正确的所有者节点**（测试用 `sceneTree.nodes.get(id).runtimeState()` 可直读）：
+
+| 契约字段 | 实现 | 结论 |
+|---|---|---|
+| `GameManager.difficulty.tier` / `.label` / `.scaling` | `scripts/GameManager.js:357-361` | ✅（`.scaling` 含 enemyHpScale/enemyDamageScale/playerDamageScale/spawnRateScale/enemyCap{3 平台}/bossOrdinaryCap{3}/bossMinionCap{3}/bossHpScale/berserkIntervalSeconds/xpScale/fodderShare —— `scripts/difficulty.js:83-100`） |
+| `GameManager.starterSkill.selection` / `.resolved` / `.label` | `scripts/GameManager.js:362-366` | ✅ |
+| `BuildState.starterSkill` | `scripts/BuildState.js:252` | ✅ |
+| `Progression.upgradeCount` / `.optionDetails` / `.xpScale` | `scripts/Progression.js:344-354` | ✅（`optionDetails` 含 key/kind/id/level/isNew/iconKey，另多一个 `currentLevel`） |
+| `WaveDirector.fodderShare` / `.minionCap` / `.bossOrdinaryCap` / `.difficultyTier` | `scripts/WaveDirector.js:356-360` | ✅ |
+| `Enemy.tint` | `scripts/Enemy.js:444` | ✅ |
+| `BossEnemy.berserkPhaseFloor` / `.summonRefusedCount` / `.summonQuota` | `scripts/BossEnemy.js:302-305` | ✅（Boss 节点非场景节点，测试走 `director.bossNode` + `director.boss` 镜像，均可读） |
+| `OverlayMenus.difficultyTier` / `.starterSkillSelection` | `scripts/OverlayMenus.js:848-849` | ✅ |
+| `OverlayMenus.resultStats.difficultyLabel` / `.starterSkillLabel` | `scripts/OverlayMenus.js:853` ← `scripts/GameManager.js:280-281` ← `scripts/OverlayMenus.js:80-81` | ✅（结算面板确实渲染这两行） |
+
+### (3) 难度缩放排除名单
+
+`scripts/difficulty.js:54` → `UNSCALED_ENEMY_TYPES = new Set(['boss', 'splitter_child'])` —— **严格等于 {boss, splitter_child}**，没有第三个条目。
+
+- `charger_whelp` **不在名单内 ⇒ 照常缩放 ✅**：普通怪统一走 `scripts/WaveDirector.js:782-787`（`hpScale`/`dmgScale` 注入 instantiate）→ `scripts/Enemy.js:332-346`（`_scaledProto`：hp / damage / rockDamage / explodeDamage / blinkDamage / slashDamage / sweepDamage 一起缩放）；召魂者的幼体经 `scripts/enemyBehaviors.js:707` → `spawnMinion` → 同一路径，**确实被缩放**。
+- `splitter_child` 不缩放 ✅（`scripts/Enemy.js:334`；子代 type = `childType` = `splitter_child`，`config/enemies.json:150-160`）。
+- Boss 不走 Enemy 缩放路径，另走 `bossHpScale` ✅。
+- 附带确认：`scripts/enemyBehaviors.js` 各行为读的都是 `enemy.proto`（`:103/220/358/474/539/562/675/790`），而 `enemy.proto` 就是缩放后的副本 ⇒ 技能伤害（石弹/爆炸/闪现/横扫）确实按档缩放 ✅。
+
+### (4) git diff 复核（97489cf..HEAD + 在途改动）
+
+- **产品代码改动**（d14fa1b）：`XpOrb.settleExperience()` + `_settled` 标记、`WaveDirector._flyOrbsToPlayer()` 先结算再吸珠。**没有为了测试变绿而改坏产品语义**：清场怪照常结算经验（Edge 10）保留、重复发放经验是真缺陷且已用 `_settled` 正确修掉（`collect()` 不再二次发放、不二次飘字）。
+- **测试改动**（dea2c1b）：4 处全是"场景没隔离新机制"，未放宽产品断言——
+  `monsterkit`/`skillkit` 的 `start_combat()` 锁全部主动技能（隔离开局赠送技能）、`assert_boss.py` 改用干净的新 Boss 测狂暴时钟、`assert_boss_budget.py` 改成"先看已有多少再补到上限"（修的是测试自己算错上限）、`assert_difficulty.py` 测量前先清场、`assert_combat_loop.py` 改成读经验球**实际携带的值**（难度会缩放经验珠价值）。
+  唯一可提的观察：`assert_combat_loop.py` 那处不再钉死"一颗珠 = 5 点经验"，若将来 `orbValue` 变动该断言不会报警——但经验倍率另由 `assert_difficulty.py` 的 `xpScale` 断言覆盖，**不构成阻塞**。
+- 其余提交为文档（`.vibegame/play.md`、log.md），无产品语义变化。
+
+## 二、问题清单
+
+### 问题 1【P1·产品语义偏差】战役期「召魂者」的幼体与 Boss 随从共用同一份独立配额，且不再计入普通怪同屏上限
+
+- **文件与行号**：`scripts/WaveDirector.js:236-265`（`spawnMinion` 的分账 + `_summoned` 记账，:245-249 / :261）、`scripts/WaveDirector.js:207-217`（`get ordinaryCount` / `get summonedCount`）、`scripts/enemyBehaviors.js:707`（召魂者以 `kind='summon'` 生成幼体）。
+- **为什么是问题**：PRD §4.2 与 GDD《Boss 阶段的同屏预算与随从规则》定义的"独立计数"只属于 **Boss 随从**（阶段 2 召魂的环游者 ×3）。但 `kind='summon'` 同时被战役期的**召魂者**使用（每 4s 召 2 只冲刺兽·幼体），于是：
+  1. **幼体吃掉 Boss 的随从名额**：`minionCap = min(config.boss.minionCap, 难度 bossMinionCap)` = 行沙 4/6/3、拾荒 8/12/6。Boss 登场清场只保留 ≤3 只怪（`boss.maxResidual`）且保留的正是最靠近玩家的怪（幼体一路追着玩家），所以最多 3 只幼体会活进 Boss 战；`canSummon(3)` 判 `summonedCount + 3 <= minionCap` ⇒ **行沙·移动（4）与行沙·竖屏（3）下 Boss 全程召不出随从**，行沙·桌面（6）也只够再召一次。PRD §4.2 / GDD 写死的"Boss 阶段 2 召魂（环游者 ×3）"这一读招机制在部分档位/平台直接消失。
+  2. **幼体不再计入普通怪同屏上限**：`_summoned` 里有幼体，`ordinaryCount = enemies.length - _summoned.length`（:209）把它们从普通怪名额里扣掉，阶段 cap（38/44/52）被突破最多 minionCap 只 —— GDD《难度曲线》的"同屏上限"语义被绕过（PRD §4.2 的"不占用普通怪的同屏名额"只针对 **Boss 随从**）。
+  3. **战役期召魂者的幼体被 Boss 的配额卡死**：`spawnMinion` 在 `summonedCount >= minionCap` 时直接拒绝且不排队。行沙档（4/6/3）召魂者几乎立刻"哑火"，但它的 1s 光柱前摇照播 —— 与 GDD《公平性检查》"预警与实际必须一致"同类的问题。
+- **影响**：属**产品语义偏差**（不是实现笔误），落点与 plan.md §1.4「`spawnMinion(..., 'summon')` 走随从配额」一致，但 plan 未考虑到战役期召魂者复用了同一个 kind。修法有两种（给 Boss 随从单独一种 kind、或给战役期幼体单独一份小额配额），属产品裁决，**不在审查员权限内**，交 lead 决定。
+
+### 问题 2【P3】初始技能选择面板的像素图标没有回退
+
+- **文件与行号**：`scripts/OverlayMenus.js:521-541`（`_appendIcon`）。
+- **为什么是问题**：Edge 15 写死"任何 `ui_icon_*` 缺失或加载失败时，卡面必须回退到内联 SVG，不得出现空图标或破图"。三选一卡面做到了（`scripts/UpgradeChoice.js:113-144`：`img.onerror → holder.innerHTML = fallback` ✅），但标题界面的初始技能面板只是直接插 `<img>`，既无 `onerror` 回退，也没有用 `config/skills.json` 里各技能自带的内联 SVG（`icon` 字段）兜底。
+- **影响**：当前 12 个 `ui_icon_*` 已在 `assets/manifest.json:584-679` 登记且文件存在（已逐个核对），所以是**潜在**问题——一旦某张图缺失/加载失败，标题界面会出现破图而不是回退图形。修复成本很低（照抄 `_applyIcons` 的 onerror 模式即可）。
+
+### 问题 3【P3】回到标题后 `game_manager.difficulty.*` 仍报上一局的档位
+
+- **文件与行号**：`scripts/GameManager.js:291-299`（`backToTitle()` 没有清 `this.scaling` / `this.starterSkillResolved`）、`scripts/GameManager.js:357-366`（`difficulty.tier` / `.label` 优先取 `this.scaling`）。
+- **为什么是问题**：`this.scaling` 只在 `_resetRun()` 里重算。回到标题后改难度，`runtimeState().difficulty.tier` / `.label` / `.scaling` 仍是上一局的值，而同一帧里 `overlay.difficultyTier`（读 localStorage）已经是新值 —— 两个字段互相矛盾。
+- **影响**：**不影响开局**（`_resetRun` 会重算，旧缩放不会残留到新局，Edge 8 成立 ✅），但会让"标题界面改档后读运行时状态"的观察/断言拿到误导读数。建议 `backToTitle()` 里把 `this.scaling` 置 null（或让 `difficulty.tier` 优先读 `getDifficultyTier()`）。
+
+## 三、明确核对过、**未发现**问题的点
+
+- 经验珠价值缩放只乘价值、不改掉率/数量（`scripts/Progression.js:115-135`）✅；难度经验倍率 1.15/1/0.85 ✅。
+- `Enemy.tint` 只影响视觉，不影响碰撞半径与伤害（`scripts/Enemy.js:99-103` 保持 `colliderRadius` 先于 `setVisualScale` 的顺序 ✅）。
+- 图标资源：12 个 `ui_icon_*` 全部登记且文件存在，零新增资产 ✅（PRD "Assets: Use real" ✅）。
+- 模块合同：`OverlayMenus extends GameOverlayModule`、`UpgradeChoice extends UpgradeChoiceModule`，`modules/` 下两个文件本任务未改动，**未被复制到 `scripts/`** ✅。
+- 覆盖层合同：难度/初始技能面板建在既有 Overlay 节点的标题菜单内，复用画质面板范式；标题菜单 `pausesGame: true` ⇒ 展开时世界已冻结；暂停菜单**只有只读信息行**、无难度/初始技能可改入口（Edge 8 ✅）。
+- 数值配置化：难度表、杂兵占比与权重、Boss 配额、狂暴双轨全部在 `config/*.json`，脚本里没有硬编码这些值 ✅。
+- Boss 登场清场：≤3 只（`boss.maxResidual`）✅、被清怪照常结经验（Edge 10）✅、清场期间抑制分裂（避免分裂体越界）✅、`bossDropsBlocked` 在清场之后才置位 ✅。
+
+## 四、结论
+
+- **Verdict：PASS（可进入 player 的运行时验证），但带 1 条需 lead 裁决的产品语义偏差（问题 1）与 2 条低风险项（问题 2 / 3）。**
+- 问题 1 不属于"实现写错"，而是"同一 spawn 通道被两种生物共用"的设计后果；它不阻断本任务的验收（三选一卡池 / 难度三档 / 狂暴双轨 / 杂兵 / 经验禁掉等 9 个子项的实现均与 PRD、GDD v1.3 一致），但会实打实改变行沙档 Boss 战的形态与战役期同屏压力，**建议 lead 在收尾前裁决一次**（拆 kind 或给幼体单开配额），否则会作为"已知偏差"留档。
+- 问题 2 / 3 属低风险收尾项，可由 lead 指派 programmer 做局部修补（各 3–10 行）。
+
+# Lead 裁决（auditor 的问题 1 与问题 3）
+
+Auditor 的静态审查结论为 **PASS**：prd.md 9 节与 Edge 1–15 全部一致、§5 Runtime State
+Contract 22/22 字段逐字段对齐、难度缩放排除名单严格等于 `{boss, splitter_child}`
+（`charger_whelp` 照常缩放）、`vibegame check .` PASSED、没有为了让测试变绿而改坏产品语义。
+下面两条是它提出的问题，lead 已裁决并落地。
+
+## 问题 1【P1】战役召魂者的幼体混进了 Boss 随从的独立配额 —— 已修
+
+- **现象**：战役期的「召魂者」用 `kind='summon'` 生成幼体，于是幼体①吃掉 Boss 随从的
+  独立配额（行沙·移动 4 / 行沙·竖屏 3 ⇒ Boss 全程召不出环游者，阶段 2 的读招机制消失），
+  ②被从普通怪同屏上限里扣掉，阶段 cap（38/44/52）被突破。
+- **裁决**：PRD §4.2 与 GDD《Boss 阶段的同屏预算与随从规则》里的「独立预算」只属于
+  **Boss 的随从**（阶段 2 召的环游者 ×3）；召魂者的幼体是**普通怪**（lead 早前已裁决
+  `charger_whelp` 算普通怪、照常乘难度倍率），因此必须占用普通怪的同屏名额。
+- **修法**：`scripts/enemyBehaviors.js` 的召魂者改用 `kind='whelp'`；
+  `scripts/WaveDirector.js` 的 `spawnMinion()` 只有 `kind==='summon'` 才计入
+  `summonedCount` / `_summoned`（独立配额），其余走普通怪预算。
+- 提交：`29a4a2e`。
+
+## 问题 3【P3】回到标题后 `game_manager.difficulty` 仍报上一局的档位 —— 已修
+
+- **现象**：同一帧里 `game_manager.difficulty.tier` 是上一局的档位，`overlay.difficultyTier`
+  是标题界面当前的��择，两者矛盾（不影响开局，Edge 8 仍成立）。
+- **裁决**：运行时状态必须与玩家看到的一致。冻结的缩放属于**刚结束的那一局**；
+  回到标题时清掉它，状态块自然回落到当前的档位选择。
+- **修法**：`scripts/GameManager.js` 的 `backToTitle()` 里 `this.scaling = null`。
+  结算界面不受影响：结算走的是 `showResult()`，读的是缩放对象本身。
+- 提交：`29a4a2e`。
+
+## 附带修复（美术资产）
+
+- 6 个 FX 精灵（`dust_puff` / `blade_placeholder` / `rock_placeholder` /
+  `stinger_placeholder` / `scythe_placeholder` / `sand_arc_placeholder`）的 manifest pivot
+  不是居中，`tests/test_polish` 因此失败。实测这些精灵的可见质量中心本就在图像正中
+  （alpha 包围盒中心约 `[0.5,0.5]`），自定义 pivot 反而把精灵推偏，也违反了项目
+  「所有真实资产 pivot 居中」的约定。已把 manifest 与 `tools/register_gap_assets.py`
+  的 `FX_PIVOT` 表统一为 `[0.5, 0.5]`（提交 `0f2091a`）。
+
+## 全量回归（lead 自跑，10/10 通过）
+
+| 套件 | 结果 |
+|---|---|
+| `tests/test_combat_loop` | COMBAT_LOOP_OK |
+| `tests/test_hud_menus` | HUD_MENUS_OK |
+| `tests/test_monsters` | TEST_MONSTERS_OK |
+| `tests/test_player_move` | PLAYER_MOVE_OK |
+| `tests/test_polish` | POLISH_OK（pivot 修复后） |
+| `tests/test_portrait_degrade` | PORTRAIT_DEGRADE_OK |
+| `tests/test_prep_and_fodder` | TEST_PREP_AND_FODDER_OK（8 个断言文件全过） |
+| `tests/test_restart_after_death` | RESTART_AFTER_DEATH_OK |
+| `tests/test_settings_quality` | SETTINGS_QUALITY_OK |
+| `tests/test_skills` | TEST_SKILLS_OK |
+
+P1/P3 的修复提交后由 `reviewer-009-prep-tuning-fodder` 再跑一遍全量回归作为验收。
