@@ -915,9 +915,16 @@ export default class WaveDirector extends Node {
     return removed.length
   }
 
-  /** Every orb on the field flies to the player (the boss arrival). */
+  /**
+   * Every orb on the field flies to the player (the boss arrival).
+   *
+   * The experience is settled at once - the last supply of the quiet phase
+   * must not be lost - and the orb still flies home and leaves the field
+   * when it gets there (prd.md 9.1).
+   */
   _flyOrbsToPlayer() {
     for (const orb of this.sceneTree?.findByTag?.('xp_orb') || []) {
+      orb?.settleExperience?.()
       // The orbs of the last supply fly fast: they have to be settled right
       // away, not after a slow flight across the arena (prd.md 9.1).
       orb?.forceHoming?.(true)

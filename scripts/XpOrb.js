@@ -26,6 +26,9 @@ export default class XpOrb extends MagnetOrbModule {
   state = 'idle'
   _forcedHoming = false
   _collected = false
+  // The experience of this orb was already granted (the boss arrival settles
+  // the whole supply at once).
+  _settled = false
 
   async ready() {
     this.cfg = await loadJson('config/progression.json')
@@ -40,6 +43,29 @@ export default class XpOrb extends MagnetOrbModule {
   // === public API ===
 
   /**
+   * Grant the experience of this orb at once, without taking it off the
+   * field.
+   *
+   * The boss arrival must not lose the last supply of the quiet phase
+   * (prd.md 9.1): the experience is settled immediately, the orb still flies
+   * to the player and leaves the field when it gets there.
+   * @returns {boolean} true when the experience was granted
+   */
+  settleExperience() {
+    if (this._collected || this._settled) return false
+    // The node may still be building (its ready() is asynchronous), so the
+    // value is read from the configuration as well. An orb without a value
+    // is settled by the next sweep.
+    const amount = Number(this.config?.value ?? this.value)
+    if (!Number.isFinite(amount) || amount <= 0) return false
+    this._settled = true
+    const here = this.gameObject
+    this.sceneTree.nodes.get('hud')?.spawnFloat?.(`+${amount}`, here?.x ?? 0, here?.y ?? 0)
+    this.sceneTree.nodes.get('progression')?.collectOrb?.(amount, this)
+    return true
+  }
+
+  /**
    * Send the orb to the player no matter how far away it is.
    *
    * With `immediate` the orb flies faster than the magnet would carry it:
@@ -51,8 +77,10 @@ export default class XpOrb extends MagnetOrbModule {
     this._forcedHoming = true
     this.state = 'homing'
     if (immediate) {
-      this._maxSpeed = 2400
-      this._acceleration = 6000
+      // The supply of the boss arrival crosses the arena in a fraction of a
+      // second: it has to be eaten, not watched.
+      this._maxSpeed = 6000
+      this._acceleration = 30000
     }
   }
 
@@ -61,10 +89,17 @@ export default class XpOrb extends MagnetOrbModule {
     if (this._collected) return false
     this._collected = true
     const here = this.gameObject
-    // PRD 2.5: the pickup shows a floating number next to the orb.
-    this.sceneTree.nodes.get('hud')?.spawnFloat?.(`+${this.value}`, here?.x ?? 0, here?.y ?? 0)
+    // PRD 2.5: the pickup shows a floating number next to the orb. An orb
+    // whose experience was already granted (the boss arrival settles the
+    // whole supply at once) showed its number then - it must not show it
+    // twice.
+    if (!this._settled) {
+      this.sceneTree.nodes.get('hud')?.spawnFloat?.(`+${this.value}`, here?.x ?? 0, here?.y ?? 0)
+    }
     const progression = this.sceneTree.nodes.get('progression')
-    progression?.collectOrb?.(this.value, this)
+    // An orb whose experience was already granted (the boss arrival) must
+    // not pay twice.
+    if (!this._settled) progression?.collectOrb?.(this.value, this)
     try {
       this.removeSelf()
     } catch {
