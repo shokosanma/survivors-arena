@@ -112,7 +112,10 @@ export default class EnemyProjectile extends Node {
       const dx = playerObj.x - this.targetX
       const dy = playerObj.y - this.targetY
       if (Math.hypot(dx, dy) <= this.impactRadius + (player.contactRadius ?? 0)) {
-        player.takeDamage?.(this.damage, dx, dy, this.damageSource)
+        player.takeDamage?.(this.damage, dx, dy, this.damageSource, {
+          x: this.startX,
+          y: this.startY,
+        })
       }
     }
     this.emit('projectile_resolved', { projectile: this })

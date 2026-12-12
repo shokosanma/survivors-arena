@@ -87,8 +87,12 @@ export default class Player extends Node {
    * @param {number} [dirX] knockback direction (world vector)
   * @param {number} [dirY]
    * @param {string} [source] what caused the hit (Edge 13)
+  * @param {{x:number,y:number}} [sourcePoint] the world position of the
+  *   source. The read outs (the damage direction indicator) use it, so the
+  *   arrow can point at the source even when the knockback vector uses the
+  *   opposite convention. The knockback itself is unchanged.
   */
-  takeDamage(amount, dirX = 0, dirY = 0, source = '') {
+  takeDamage(amount, dirX = 0, dirY = 0, source = '', sourcePoint = null) {
     if (!this._ready) return false
     if (this.state === DEAD) return false
     if (this.invulnerable) return false
@@ -109,6 +113,11 @@ export default class Player extends Node {
     const rig = this.sceneTree.nodes.get('camera_rig')
     rig?.shake?.(0.18, 0.006)
     this.emit('player_hurt', { amount: dmg, source })
+
+    // The player has to know where the hit came from (prd 2). The indicator
+    // is a read out: it never changes a judgement.
+    const indicator = this.sceneTree?.nodes?.get('damage_indicator')
+    indicator?.showDirection?.(sourcePoint, dirX, dirY)
 
     if (this.hp <= 0) this._die()
     return true

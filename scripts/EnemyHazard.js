@@ -140,7 +140,10 @@ export default class EnemyHazard extends Node {
     // The player frames deduplicate the repeats; the hazard keeps hitting
     // while the player stands inside the volume.
     this.resolved = true
-    player.takeDamage?.(this.damage, obj.x - this.originX, obj.y - this.originY, this.damageSource)
+    player.takeDamage?.(this.damage, obj.x - this.originX, obj.y - this.originY, this.damageSource, {
+      x: this.originX,
+      y: this.originY,
+    })
   }
 
   _draw() {

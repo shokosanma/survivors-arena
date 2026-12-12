@@ -8,6 +8,7 @@ import {
   starterSkillLabel,
   tierLabel,
 } from './difficulty.js'
+import { victoryComment } from './resultText.js'
 
 export default class GameManager extends Node {
   async ready() {
@@ -55,6 +56,10 @@ export default class GameManager extends Node {
       bossElapsedSeconds: 0,
       result: '',
       seed: 0,
+      // The quality tier this run really used (the setting may be 'auto',
+      // the tier that was applied is what the settlement shows).
+      qualityTier: 'auto',
+      qualityEffectiveTier: 'high',
     }
 
     // Arena generation and physics wiring.
@@ -71,6 +76,29 @@ export default class GameManager extends Node {
 
     // Player death bubbles up from the player node; settle the run.
     this.on('player_dead', () => this.endRun('death'))
+
+    // The boss arrival tells the rules of the fight (prd 3). The notice does
+    // not freeze the world: the player has to read it while the fight runs.
+    this.on('boss_spawned', () => {
+      this.overlay?.showNotice?.(
+        'bossIntro',
+        '深渊监工 登场 · Boss 战开始了 · 没有时间限制 · 但它会随阶段与时间变强',
+        4,
+      )
+    })
+
+    // The phase switch is the anchor of the berserk track: the player has to
+    // read the new number of stacks at the moment it goes up (prd 4).
+    this.on('boss_phase_changed', (data) => {
+      const stacks = Number(data?.berserkStacks) || 0
+      const phaseName = data?.phaseName || ''
+      this.overlay?.showNotice?.(
+        'phaseNotice',
+        `狂暴 ×${stacks} · 深渊监工进入「${phaseName}」阶段`,
+        3.5,
+        { stacks },
+      )
+    })
 
     // Enemy deaths bubble up from the enemy node through the wave director.
     this.on('enemy_died', (data) => {
@@ -265,6 +293,7 @@ export default class GameManager extends Node {
     this.touch.setEnabled(false)
     this.hud.setVisible(false)
     this.overlay.updateResultFields({
+      result: this.run.result,
       resultLabel: reason === 'retreat' ? '撤退' : reason === 'death' ? '阵亡' : reason === 'victory' ? '深渊已平' : '结算',
       elapsedSeconds: this.run.elapsedSeconds,
       kills: this.run.kills,
@@ -276,10 +305,17 @@ export default class GameManager extends Node {
       maxHp: this.player?.maxHp ?? 0,
       deathCause: this.player?.lastDamageSource || '',
       berserkCount: this.director?.bossState?.()?.berserkCount ?? 0,
-      qualityTier: this.quality?.runtimeState?.()?.tier ?? '',
+      // The boss duration only exists when the boss was there (Edge 8).
+      bossElapsedSeconds: this.run.bossElapsedSeconds,
+      qualityTier: this.run.qualityTier,
+      qualityEffectiveTier: this.run.qualityEffectiveTier,
       difficultyLabel: this.scaling?.label || tierLabel(this.getDifficultyTier()),
       starterSkillLabel: starterSkillLabel(this.starterSkillResolved),
       modeLabel: this._orientationMode === 'portraitDegraded' ? '竖屏降级模式' : '',
+      // The comment of a won run (prd 6.2 (d)).
+      comment: this.run.result === 'victory'
+        ? victoryComment({ skills: this.build?.skills || {} })
+        : '',
       skills: this.build?.skills || {},
       passives: this.build?.passives || {},
     })
@@ -309,6 +345,13 @@ export default class GameManager extends Node {
     this.hud.setPortraitLayout(true)
     window.__vibegameSetPortraitMode?.(true)
     this._dismissPortraitMask()
+    // The notice comes after the mask closed, otherwise the mask would hide
+    // it (prd 5 / Edge 13). It tells the player that the rules changed.
+    this.overlay?.showNotice?.(
+      'portraitNotice',
+      '竖屏降级模式 · 视野已放大以保证预警可见 · 敌人密度已下调',
+      4.5,
+    )
   }
 
   // === lifecycle ===
@@ -325,6 +368,14 @@ export default class GameManager extends Node {
       this.run.elapsedSeconds += dt
     }
     this.run.remainingSeconds = Math.max(0, this.run.totalSeconds - this.run.elapsedSeconds)
+
+    // The settlement shows the quality tier this run really used, so the
+    // tier is remembered while the fight runs (prd 6.2 (f) / Edge 15).
+    const quality = this.quality?.runtimeState?.()
+    if (quality) {
+      this.run.qualityTier = quality.tier || 'auto'
+      this.run.qualityEffectiveTier = quality.effectiveTier || 'high'
+    }
 
     // The progression owns the economy; the run view mirrors it.
     if (this.progression) {
@@ -418,6 +469,8 @@ export default class GameManager extends Node {
         phase: this.run.phase,
         bossElapsedSeconds: this.run.bossElapsedSeconds,
         result: this.run.result,
+        qualityTier: this.run.qualityTier,
+        qualityEffectiveTier: this.run.qualityEffectiveTier,
       },
 
       build: this.build?.runtimeState?.() || {},
@@ -533,6 +586,8 @@ export default class GameManager extends Node {
     this.run.phase = 'campaign'
     this.run.bossElapsedSeconds = 0
     this.run.result = ''
+    // The counters of the notices belong to one run.
+    this.overlay?.resetNoticeCounters?.()
     this.build?.reset?.(this.starterSkillResolved)
     this.progression?.reset?.()
     this.progression?.setScaling?.(this.scaling)

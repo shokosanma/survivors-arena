@@ -537,7 +537,7 @@ export default class Enemy extends Node {
     const dx = e.x - p.x
     const dy = e.y - p.y
     if (Math.hypot(dx, dy) > this.contactReach) return
-    player.takeDamage?.(this.damage, dx, dy, this.damageSource)
+    player.takeDamage?.(this.damage, dx, dy, this.damageSource, { x: e.x, y: e.y })
   }
 
   _tickStatuses(dt) {

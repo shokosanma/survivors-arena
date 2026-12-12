@@ -312,6 +312,7 @@ export function circlerBehavior(enemy, ctx) {
           playerObj.x - here.x,
           playerObj.y - here.y,
           '环游者的斩击',
+          { x: here.x, y: here.y },
         )
       })
       go(enemy, 'recover', recover)
@@ -508,7 +509,7 @@ export function bladderBehavior(enemy, ctx) {
           const pdx = playerObj.x - here.x
           const pdy = playerObj.y - here.y
           if (Math.hypot(pdx, pdy) <= explodeRadius) {
-            player.takeDamage?.(explodeDamage, pdx, pdy, '爆囊的自爆')
+            player.takeDamage?.(explodeDamage, pdx, pdy, '爆囊的自爆', { x: here.x, y: here.y })
           }
         }
         enemy._despawn()
@@ -611,7 +612,7 @@ export function sneakBehavior(enemy, ctx) {
             playerObj.x + (bdx / length) * 22,
             playerObj.y + (bdy / length) * 22,
           )
-          player.takeDamage?.(blinkDamage, bdx, bdy, '隐匿者的闪现')
+          player.takeDamage?.(blinkDamage, bdx, bdy, '隐匿者的闪现', { x: here.x, y: here.y })
         }
         enemy._flags.blinkCount = (enemy._flags.blinkCount ?? 0) + 1
       })
@@ -833,6 +834,7 @@ export function shieldbearerBehavior(enemy, ctx) {
           playerObj.x - here.x,
           playerObj.y - here.y,
           '盾卫的横扫',
+          { x: here.x, y: here.y },
         )
       })
       go(enemy, 'sweepRecover', recover)

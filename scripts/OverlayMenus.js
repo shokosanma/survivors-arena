@@ -1,5 +1,18 @@
 import GameOverlayModule from '../modules/GameOverlayModule.js'
 import { DIFFICULTY_TIERS, STARTER_SKILL_IDS, STARTER_SKILL_LABELS } from './difficulty.js'
+import { loadJson } from './ConfigStore.js'
+import { SKILL_DEFS, PASSIVE_DEFS } from './BuildState.js'
+import {
+  FALLBACK_COMMENT,
+  deathCauseLabel,
+  formatClock,
+  qualityLabel,
+  victoryComment,
+} from './resultText.js'
+
+// The notices are DOM overlays of the same module, but they never freeze the
+// world: the player has to know the rules while the fight goes on (prd 3 / 4 / 5).
+const NOTICE_IDS = ['bossIntro', 'phaseNotice', 'portraitNotice']
 
 const QUALITY_TIERS = [
   { id: 'auto', label: '自动' },
@@ -16,8 +29,11 @@ const SCENE_STATUS = {
 }
 
 export default class OverlayMenus extends GameOverlayModule {
-  ready() {
+  async ready() {
     super.ready()
+    // The title screen shows how long a run lasts; the number comes from the
+    // configuration, never from a constant in the code (prd 7 / Edge 14).
+    this.directorCfg = await loadJson('config/director.json')
     this._menus = new Map()
     this._qualityPanels = new Map()
     this._qualityButtons = new Map()
@@ -30,6 +46,12 @@ export default class OverlayMenus extends GameOverlayModule {
     this._resultStats = null
     this._orientationLock = 'landscape'
     this._pauseInfoBox = null
+    // The notice layer: one text element per notice, its own timer and its
+    // own counter (the counter is reset with every run).
+    this._noticeTexts = new Map()
+    this._noticeTimers = new Map()
+    this._noticeCounts = new Map()
+    this._noticeMeta = new Map()
 
     for (const [id, entry] of this._menuDivs) {
       this._menus.set(id, entry.config)
@@ -66,27 +88,45 @@ export default class OverlayMenus extends GameOverlayModule {
     const box = this._resultStatsBox
     if (!box) return
     box.innerHTML = ''
+    const result = String(stats.result || '')
     const rows = [
-      ['结果', stats.resultLabel || '结算'],
-      ['存活时长', `${Math.floor(stats.elapsedSeconds)} 秒`],
-      ['击杀数', String(stats.kills)],
-      ['达到等级', String(stats.level)],
+      ['result', '结果', stats.resultLabel || '结算'],
+      ['elapsed', '存活时长', formatClock(stats.elapsedSeconds)],
+      ['kills', '击杀数', String(stats.kills ?? 0)],
+      ['level', '达到等级', String(stats.level ?? 1)],
     ]
-    if (stats.xp !== undefined) rows.push(['经验', `${stats.xp} / ${stats.xpToNext ?? 0}`])
-    if (stats.maxHp !== undefined) rows.push(['剩余血量', `${Math.max(0, Math.round(stats.hp ?? 0))} / ${Math.round(stats.maxHp ?? 0)}`])
-    if (stats.pickups !== undefined) rows.push(['拾取数', String(stats.pickups)])
-    if (stats.berserkCount) rows.push(['狂暴次数', String(stats.berserkCount)])
-    if (stats.qualityTier) rows.push(['画质档位', String(stats.qualityTier)])
-    if (stats.difficultyLabel) rows.push(['难度档位', String(stats.difficultyLabel)])
-    if (stats.starterSkillLabel) rows.push(['初始技能', String(stats.starterSkillLabel)])
-    if (stats.deathCause) rows.push(['死因', stats.deathCause])
-    if (stats.modeLabel) rows.push(['模式', stats.modeLabel])
-    for (const [key, value] of rows) {
+    if (stats.xp !== undefined) rows.push(['xp', '经验', `${stats.xp} / ${stats.xpToNext ?? 0}`])
+    if (stats.maxHp !== undefined) rows.push(['hp', '剩余血量', `${Math.max(0, Math.round(stats.hp ?? 0))} / ${Math.round(stats.maxHp ?? 0)}`])
+    if (stats.pickups !== undefined) rows.push(['pickups', '拾取数', String(stats.pickups)])
+    // The berserk count is always shown: a 0 tells the player that the boss
+    // never showed up (prd 6.2 (a)).
+    rows.push(['berserk', '狂暴次数', String(stats.berserkCount ?? 0)])
+    // The boss duration only exists when the boss was there (prd 6.2 (b) / Edge 8).
+    if (Number(stats.bossElapsedSeconds) > 0) {
+      rows.push(['bossTime', 'Boss 战时长', formatClock(stats.bossElapsedSeconds)])
+    }
+    if (stats.qualityTier) {
+      rows.push(['quality', '画质档位', qualityLabel(stats.qualityTier, stats.qualityEffectiveTier)])
+    }
+    if (stats.difficultyLabel) rows.push(['difficulty', '难度档位', String(stats.difficultyLabel)])
+    if (stats.starterSkillLabel) rows.push(['starterSkill', '初始技能', String(stats.starterSkillLabel)])
+    if (stats.modeLabel) rows.push(['mode', '模式', stats.modeLabel])
+    // The last line depends on the way the run ended: the cause of the death,
+    // the retreat or the comment of the run (prd 6.2 (d) / Edge 9 / Edge 10).
+    if (result === 'victory') {
+      rows.push(['comment', '评语', String(stats.comment || victoryComment(stats) || FALLBACK_COMMENT)])
+    } else if (result === 'retreat') {
+      rows.push(['retreat', '结束方式', '主动撤退'])
+    } else {
+      rows.push(['deathCause', '死因', deathCauseLabel(stats.deathCause)])
+    }
+    for (const [key, label, value] of rows) {
       const row = document.createElement('div')
       row.className = 'vg-stat-row'
+      row.dataset.stat = key
       const k = document.createElement('span')
       k.className = 'vg-stat-key'
-      k.textContent = key
+      k.textContent = label
       const v = document.createElement('span')
       v.className = 'vg-stat-value'
       v.textContent = value
@@ -97,13 +137,14 @@ export default class OverlayMenus extends GameOverlayModule {
     this._appendBuildRows(box, stats)
   }
 
-  /** The final build: every active skill and passive with its level. */
+  /**
+   * The final build: six active slots and six passive slots, every one of
+   * them with its icon. A slot that is not unlocked is a grey empty slot
+   * (prd 6.2 (c)). The order is the order of the configuration files.
+   */
   _appendBuildRows(box, stats) {
     const skills = stats.skills || {}
     const passives = stats.passives || {}
-    const skillEntries = Object.entries(skills)
-    const passiveEntries = Object.entries(passives)
-    if (skillEntries.length === 0 && passiveEntries.length === 0) return
 
     const section = document.createElement('div')
     section.className = 'vg-stat-box'
@@ -112,25 +153,174 @@ export default class OverlayMenus extends GameOverlayModule {
     title.textContent = '最终构筑'
     section.appendChild(title)
 
-    const addLine = (label, entries) => {
-      const line = document.createElement('div')
-      line.className = 'vg-stat-row'
-      const k = document.createElement('span')
-      k.className = 'vg-stat-key'
-      k.textContent = label
-      const v = document.createElement('span')
-      v.className = 'vg-stat-value'
-      v.textContent = entries.map(([id, lv]) => `${id} ${lv}`).join('  ')
-      line.appendChild(k)
-      line.appendChild(v)
-      section.appendChild(line)
+    const addRow = (kind, defs, levels) => {
+      const row = document.createElement('div')
+      row.className = 'vg-build-slots'
+      row.dataset.kind = kind
+      row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px;'
+      for (const def of defs) {
+        const level = Number(levels?.[def.id]) || 0
+        const locked = level <= 0
+        const slot = document.createElement('div')
+        slot.className = locked ? 'vg-build-slot is-locked' : 'vg-build-slot'
+        slot.dataset.slotId = def.id
+        slot.title = def.label
+        slot.style.cssText = [
+          'position:relative', 'width:34px', 'height:34px',
+          'border:1px solid rgba(42,31,22,0.65)',
+          'background:rgba(24,18,12,0.35)',
+          'display:flex', 'align-items:center', 'justify-content:center',
+        ].join(';')
+        const img = document.createElement('img')
+        img.alt = ''
+        img.dataset.iconKey = `ui_icon_${def.id}`
+        img.style.cssText = [
+          'width:28px', 'height:28px', 'image-rendering:pixelated',
+          locked ? 'filter:grayscale(1) brightness(0.75);opacity:0.55;' : '',
+        ].join(';')
+        try {
+          this.sceneTree.ui.setImage(img, `ui_icon_${def.id}`)
+        } catch {
+          // A missing icon must not break the panel: the slot stays empty.
+        }
+        const badge = document.createElement('span')
+        badge.className = 'vg-build-level'
+        badge.textContent = locked ? '' : String(level)
+        badge.style.cssText = [
+          'position:absolute', 'right:1px', 'bottom:0px', 'font-size:7px',
+          'line-height:1', 'color:#efe0bd', 'text-shadow:0 1px 0 rgba(0,0,0,0.9)',
+        ].join(';')
+        slot.appendChild(img)
+        slot.appendChild(badge)
+        row.appendChild(slot)
+      }
+      section.appendChild(row)
     }
-    if (skillEntries.length > 0) addLine('主动技能', skillEntries)
-    if (passiveEntries.length > 0) addLine('被动词条', passiveEntries)
+
+    addRow('active', SKILL_DEFS, skills)
+    addRow('passive', PASSIVE_DEFS, passives)
     box.appendChild(section)
   }
 
+  // === the notice layer ===
+
+  /**
+   * Show a notice.
+   *
+   * The notice is a DOM overlay of the same module, but it never freezes the
+   * world: the player has to read the rules while the fight goes on. The
+   * notice sits in the upper left corner, away from the arena and from the
+   * combat read outs of the HUD.
+   * @param {string} id the id of the notice menu
+   * @param {string} text the message
+   * @param {number} duration how long the notice stays readable (seconds)
+   * @param {object} [meta] extra values for the runtime state
+   */
+  showNotice(id, text, duration = 3.5, meta = {}) {
+    const entry = this._menuDivs.get(id)
+    const label = this._noticeTexts.get(id)
+    if (!entry || !label) return false
+    label.textContent = String(text || '')
+    entry.div.style.display = 'flex'
+    this._noticeTimers.set(id, Math.max(0.1, Number(duration) || 0))
+    this._noticeCounts.set(id, (this._noticeCounts.get(id) || 0) + 1)
+    this._noticeMeta.set(id, meta || {})
+    return true
+  }
+
+  /** The counters of the notices belong to one run (prd Terminal State 1). */
+  resetNoticeCounters() {
+    for (const id of NOTICE_IDS) {
+      this._noticeCounts.set(id, 0)
+      this._noticeTimers.set(id, 0)
+      this._noticeMeta.set(id, {})
+      const entry = this._menuDivs.get(id)
+      if (entry) entry.div.style.display = 'none'
+    }
+  }
+
+  /** The state of one notice. */
+  _noticeState(id) {
+    const entry = this._menuDivs.get(id)
+    const label = this._noticeTexts.get(id)
+    const meta = this._noticeMeta.get(id) || {}
+    return {
+      visible: !!entry && entry.div.style.display !== 'none',
+      text: label?.textContent || '',
+      showCount: this._noticeCounts.get(id) || 0,
+      remaining: this._noticeTimers.get(id) || 0,
+      ...meta,
+    }
+  }
+
+  /** The notice timers run on the game clock, not on a wall clock. */
+  update(dt = 0) {
+    if (!this._noticeTimers.size) return
+    const step = Number(dt) || 0
+    for (const [id, remaining] of this._noticeTimers) {
+      if (remaining <= 0) continue
+      const left = remaining - step
+      if (left <= 0) {
+        this._noticeTimers.set(id, 0)
+        const entry = this._menuDivs.get(id)
+        if (entry) entry.div.style.display = 'none'
+      } else {
+        this._noticeTimers.set(id, left)
+      }
+    }
+  }
+
   // === internals ===
+
+  /**
+   * A notice is a slim banner in the upper left corner: it must not cover
+   * the arena or the combat read outs of the HUD.
+   */
+  _prepareNotice(id, outer, panel) {
+    outer.style.background = 'transparent'
+    outer.style.backdropFilter = 'none'
+    outer.style.justifyContent = 'flex-start'
+    outer.style.alignItems = 'flex-start'
+    panel.style.cssText = [
+      'position:absolute', 'left:8px', 'top:100px', 'width:340px',
+      'height:auto', 'min-height:0', 'max-height:none', 'padding:6px 10px',
+      'background:rgba(16,11,7,0.80)', 'border:1px solid rgba(138,108,70,0.9)',
+      'border-radius:4px', 'box-shadow:none', 'display:flex',
+      'flex-direction:column', 'align-items:flex-start', 'justify-content:flex-start',
+      'gap:0', 'box-sizing:border-box', 'overflow:visible',
+    ].join(';')
+    // The module puts a title and a subtitle into the panel; a notice uses
+    // one single text element, so a reader finds the whole message in one
+    // place.
+    panel.querySelector('h2')?.remove()
+    panel.querySelector('p')?.remove()
+    const label = document.createElement('div')
+    label.className = 'vg-notice-text'
+    label.style.cssText = [
+      'font-size:9px', 'line-height:1.6', 'color:#efe0bd', 'letter-spacing:1px',
+      'text-shadow:0 1px 0 rgba(0,0,0,0.85)', 'white-space:normal',
+      'text-align:left', 'width:100%',
+    ].join(';')
+    panel.appendChild(label)
+    this._noticeTexts.set(id, label)
+  }
+
+  /** The title screen tells how long a run lasts and that landscape fits. */
+  _buildTitleInfo(panel) {
+    const box = document.createElement('div')
+    box.id = 'vg-title-info'
+    box.style.cssText = 'width:100%;margin-top:8px;text-align:center;font-size:9px;line-height:1.8;color:#c9b58c;'
+    const campaign = formatClock(this.directorCfg?.boss?.startSeconds ?? 0)
+    const duration = document.createElement('div')
+    duration.id = 'vg-title-duration'
+    duration.textContent = `单局时长：战役 ${campaign} + Boss 战追加（典型一局 5–6 分钟）`
+    const orientation = document.createElement('div')
+    orientation.id = 'vg-title-orientation'
+    orientation.textContent = '适配提示：横屏推荐（竖屏会进入降级模式：视野更大、敌人更少）'
+    box.appendChild(duration)
+    box.appendChild(orientation)
+    panel.appendChild(box)
+  }
 
   /**
    * Only one menu may be visible at a time. The base module's showMenu()
@@ -226,6 +416,10 @@ export default class OverlayMenus extends GameOverlayModule {
     for (const [id, config] of this._menus) {
       const outer = this._menuDivs.get(id).div
       const panel = outer.firstElementChild
+      if (NOTICE_IDS.includes(id)) {
+        this._prepareNotice(id, outer, panel)
+        continue
+      }
       this._skin(id, outer, panel)
 
       const buttons = Array.from(panel.querySelectorAll('button'))
@@ -238,6 +432,7 @@ export default class OverlayMenus extends GameOverlayModule {
       }
 
       if (id === 'title') this._buildDriftLayer(outer, panel)
+      if (id === 'title') this._buildTitleInfo(panel)
       if (id === 'result') this._buildResultStats(panel)
       if (id === 'portrait') this._buildPortraitHint(panel)
       if (config.buttons?.some((b) => b.action === 'openQuality')) this._buildQualityPanel(id, panel)
@@ -851,6 +1046,11 @@ export default class OverlayMenus extends GameOverlayModule {
       orientationSupported: this._orientationSupported(),
       fullscreenSupported: this._fullscreenSupported(),
       resultStats: this._resultStats,
+      notices: {
+        bossIntro: this._noticeState('bossIntro'),
+        phaseNotice: this._noticeState('phaseNotice'),
+        portraitNotice: this._noticeState('portraitNotice'),
+      },
     }
   }
 

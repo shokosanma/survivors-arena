@@ -6,6 +6,9 @@ import * as marks from './skillMarks.js'
 const DEG = Math.PI / 180
 const EPS = 1e-3
 
+// The new attack of every phase (prd 4.2): the phase demonstrates it once.
+const DEMO_ATTACKS = { 2: 'sandWall', 3: 'slam' }
+
 /**
  * 深渊监工 (Abyss Overseer) — the three phase boss.
  *
@@ -85,6 +88,11 @@ export default class BossEnemy extends Node {
     this._summonPoints = []
     this._fx = null
     this._entered = false
+    // The demonstration of the new attack of the phase (prd 4.2): the phase
+    // releases it once, with its ordinary parameters.
+    this._demoPending = null
+    this._demoAttack = ''
+    this._demoShown = { sandWall: false, slam: false }
 
     const intervals = this.directorCfg.berserk?.intervals || [45]
     this._berserkIntervals = intervals
@@ -301,6 +309,9 @@ export default class BossEnemy extends Node {
       berserkCount: this.berserkCount,
       berserkPhaseFloor: this.berserkPhaseFloor,
       nextBerserkIn: this.nextBerserkIn,
+      demoAttack: this._demoAttack,
+      demoShown: { ...this._demoShown },
+      telegraph: this._telegraphState(),
       summonRefusedCount: this.summonRefusedCount,
       summonQuota: this.summonQuota,
       bossElapsedSeconds: this.bossElapsedSeconds,
@@ -472,6 +483,14 @@ export default class BossEnemy extends Node {
   }
 
   _updatePhaseIdle(dt, player) {
+    // The new attack of the phase shows its windup once, before the phase
+    // uses anything else (prd 4.2). Every parameter is the ordinary one;
+    // only the moment of the first release changes.
+    if (this._demoPending) {
+      const kind = this._demoPending
+      this._demoPending = null
+      if (this._runDemoAttack(kind)) return
+    }
     const here = this._pos()
     const target = this._playerPos(player)
     const dist = this._distance(here, target)
@@ -543,6 +562,35 @@ export default class BossEnemy extends Node {
     }
   }
 
+  /**
+   * The demonstration of the new attack of the phase (prd 4.2).
+   *
+   * The attack is released with its ordinary parameters - the windup, the
+   * damage, the range and the cooldown are the ones of the configuration.
+   * Only the moment of the first release changes, and it happens once.
+   * @param {string} kind 'sandWall' (phase 2) or 'slam' (phase 3)
+   * @returns {boolean} true when the demonstration was released
+   */
+  _runDemoAttack(kind) {
+    if (kind === 'sandWall' && this.phase === 2) {
+      const sandWall = this._phaseConfig('p2').sandWall || {}
+      this._startCooldown('sandWall', sandWall.cooldownSeconds)
+      this._beginAttack('sandWallWindup', sandWall.telegraphSeconds)
+      this._demoAttack = 'sandWall'
+      this._demoShown.sandWall = true
+      return true
+    }
+    if (kind === 'slam' && this.phase === 3) {
+      const slam = this._phaseConfig('p3').slam || {}
+      this._startCooldown('slam', slam.cooldownSeconds)
+      this._beginAttack('slamWindup', slam.telegraphSeconds)
+      this._demoAttack = 'slam'
+      this._demoShown.slam = true
+      return true
+    }
+    return false
+  }
+
   _updateSweepWindup(dt, player) {
     this._stop()
     this._faceTarget(player)
@@ -563,6 +611,7 @@ export default class BossEnemy extends Node {
         target.x - here.x,
         target.y - here.y,
         '深渊监工的挥击',
+        { x: here.x, y: here.y },
       )
     }
     this._setState('phaseIdle')
@@ -887,7 +936,7 @@ export default class BossEnemy extends Node {
     const dx = e.x - p.x
     const dy = e.y - p.y
     if (Math.hypot(dx, dy) > this.contactReach) return
-    player.takeDamage?.(this.damage, dx, dy, this.damageSource)
+    player.takeDamage?.(this.damage, dx, dy, this.damageSource, { x: e.x, y: e.y })
   }
 
   // === internals: phase and death ===
@@ -899,6 +948,7 @@ export default class BossEnemy extends Node {
       if (ratio <= seg.fromRatio) phase = seg.id
     }
     if (phase === this.phase) return
+    const previousPhase = this.phase
     // A big hit can cross two thresholds: the boss jumps straight to the
     // target phase and only eats one invulnerable window (Q14). The phase
     // track is walked segment by segment, so every crossed segment brings
@@ -909,6 +959,17 @@ export default class BossEnemy extends Node {
     this.phase = phase
     this.berserkPhaseFloor = this._phaseFloor(phase)
     this._applyPhaseVisual()
+    // The phase switch is the anchor of the berserk track: the player has to
+    // read "the stacks went up to N" at the very moment it happens (prd 4.2).
+    // The notice is emitted once, with the final number of a crossed jump.
+    this._demoPending = DEMO_ATTACKS[phase] || null
+    this.emit('boss_phase_changed', {
+      phase,
+      phaseName: this.phaseNames?.[String(phase)] || '',
+      berserkStacks: this.berserkStacks,
+      berserkCount: this.berserkCount,
+      crossed: phase - previousPhase,
+    })
     this._enterPhaseShift()
   }
 
@@ -1151,7 +1212,41 @@ export default class BossEnemy extends Node {
       obj.x - here.x,
       obj.y - here.y,
       '深渊监工的沙暴',
+      { x: here.x, y: here.y },
     )
+  }
+
+  /**
+   * The ground telegraph the boss draws right now (a read out, prd 4.2).
+   * The player has to see the windup of a new attack before it hits.
+   */
+  _telegraphState() {
+    if (this.state === 'slamWindup' && this._slamTarget) {
+      const slam = this._phaseConfig('p3').slam || {}
+      return {
+        type: 'slam',
+        active: true,
+        x: this._slamTarget.x,
+        y: this._slamTarget.y,
+        radius: slam.radius ?? 200,
+      }
+    }
+    if (this.state === 'teleportWindup' && this._teleportTarget) {
+      return {
+        type: 'teleport',
+        active: true,
+        x: this._teleportTarget.x,
+        y: this._teleportTarget.y,
+        radius: 48,
+      }
+    }
+    if (this.state === 'summonWindup' || this.state === 'summon') {
+      return { type: 'summon', active: true, x: 0, y: 0, radius: 34 }
+    }
+    if (this.state === 'stormWarn' || this.state === 'storm') {
+      return { type: 'storm', active: this.state === 'storm', x: 0, y: 0, radius: 0 }
+    }
+    return { type: '', active: false, x: 0, y: 0, radius: 0 }
   }
 
   // === internals: visuals ===

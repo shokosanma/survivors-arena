@@ -42,6 +42,20 @@
         "src": "entities/player.node.json"
       },
       {
+        "name": "PickupRadiusRing",
+        "id": "pickup_ring",
+        "script": "PickupRadiusRing",
+        "tags": ["pickup_ring"],
+        "config": {}
+      },
+      {
+        "name": "DamageDirectionIndicator",
+        "id": "damage_indicator",
+        "script": "DamageDirectionIndicator",
+        "tags": ["damage_indicator"],
+        "config": {}
+      },
+      {
         "name": "DustTrail",
         "id": "dust_trail",
         "script": "DustTrail",
@@ -210,6 +224,21 @@
                   "action": "backToTitle"
                 }
               ]
+            },
+            {
+              "id": "bossIntro",
+              "title": "深渊监工 登场",
+              "pausesGame": false
+            },
+            {
+              "id": "phaseNotice",
+              "title": "阶段切换",
+              "pausesGame": false
+            },
+            {
+              "id": "portraitNotice",
+              "title": "竖屏降级模式",
+              "pausesGame": false
             },
             {
               "id": "portrait",
