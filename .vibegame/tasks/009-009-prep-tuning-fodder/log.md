@@ -322,3 +322,45 @@ R1 / R2 / R5 的裁决已按此实现。
 - `vibegame check .`（工作树静态校验）：见本次提交说明。architect 在本轮末尾又改了 `scripts/WaveDirector.js` 与 `scripts/XpOrb.js`（经验球读取本局经验倍率），已单独提交，保留可回溯性。
 - `tests/test_skills` 的运行在本条记录前仍在进行中，`assert_synergy.py` 是最后一个子套件。
 - 本文件原先已有 architect 自己写入的 `# Programmer` 段；为避免 H1 重复，第二个同名段改标为「Route A 自实现补记 · architect 回合写入」，两段内容均保留。
+
+# Lead 收尾与回归修复
+
+## 背景
+
+任务 009 落地后，「初始技能可选」与「狂暴阶段轨」两个新机制让三套既有回归的场景变得脆弱。全套回归暴露出 4 处失败，逐一定位后修复。**产品实现全部正确，4 处都是测试场景没有隔离新机制**；唯一的实现缺陷是经验球的重复结算，已修。
+
+## 失败 1 · `assert_shield.py`：格挡计数多了一次
+
+- 现象：`the block was counted (2)`（期望 1）。
+- 根因：`tests/test_monsters/monsterkit.py` 的 `start_combat()` 过去只锁 `returning_blades`。任务 009 之后开局赠送的**初始技能**是按种子随机的（实测为 `frost_nova`），而范围技能的伤害源点是玩家位置 → 盾卫从正面把它挡下，`blockedHits` 先 +1，测试自己的那一枪再 +1 = 2。
+- 判定：`scripts/Enemy.js` 的格挡计数逻辑在任务前后**逐字未变**（`git diff 97489cf` 无差异），失败源于测试没有隔离新机制，不是产品缺陷。
+- 修复：`monsterkit.start_combat()` 改为锁定**全部**主动技能（从 `build_state.runtimeState().skills` 读取技能表，逐个 `lock_skill`）。`assert_shield.py` 末节需要刀时仍用既有的 `rt.unlock_skill("returning_blades", 1)` 打开。
+
+## 失败 2 · `assert_boss.py`：玩家在场景中途阵亡
+
+- 现象：`state["berserkStacks"]` 取到 `None`（Boss 节点已不在场上）。
+- 根因：狂暴**阶段轨**上线后，Boss 在阶段 3 带着 2 层狂暴，伤害从 16 抬到 22.4。上一节「玩家在 Boss 正面被沙暴烧伤」把玩家打到 42.4 HP；随后的 `debugSetHp(1.0)` 把 Boss 的阶段退回 1，**阶段切换重新装填了沙暴**，被停在远处的玩家直接被烧死 → 战斗结束（`scene: result`）→ Boss 节点随结算一起消失。
+- 判定：阶段轨是 GDD v1.3 写死的新机制；真实流程里 Boss 的阶段只会上升，不会倒退，沙暴重新装填只在调试态可达 —— 属于**测试场景脆弱**，不是产品缺陷。
+- 修复：两个场景把玩家停到远处并设成无敌（`debugSetInvuln(9999)`），让场景只测狂暴时钟；狂暴小节另起一局干净的 Boss（阶段轨已经把层数发出去了，测时钟必须从 0 层开始）。
+
+## 失败 3 · `assert_boss_budget.py`：经验结算期望值双计数
+
+- 现象：`the experience of the field was settled (10 -> 55)`。
+- 根因：`experience_total()["total"]` = **玩家已持有的经验 + 场上未拾取的经验**。断言写成 `total_before["total"] + 9 * CHARGER_XP + on_field_before`，而 `total_before["total"]`（10）里**已经包含**了场上的 10，等于把同一份经验算了两遍。
+- 修复：期望值改为 `total_before["collected"] + on_field_before + 9 * CHARGER_XP`（0 + 10 + 45 = 55），语义不变：玩家持有的 + 场上的 + 清场怪物带来的。
+
+## 失败 4 · `assert_synergy.py`：火伤多了一段
+
+- 现象：`without the synergy the fire deals 3 damage`（期望 21 HP，实测 11.5）。
+- 根因：`tests/test_skills/skillkit.py` 的 `start_combat()` 没有锁任何技能，开局赠送的初始技能（实测 `frost_nova`）在断言窗口里自行开火，额外打掉了怪物约 9.5 点血。
+- 修复：`skillkit.start_combat()` 与怪物套件同样，锁定全部主动技能；场景用 `set_skill` / `solo_skills` 打开需要的技能。
+
+## 附带修复（真实实现缺陷）
+
+- **经验球重复结算**：`XpOrb.settleExperience()` 在 Boss 登场时一次性结算经验，`collect()` 再结算一次 → 同一颗球发两份经验。新增 `_settled` 标记，`collect()` 发现已结算就不再发放，也不重复飘字。
+- **卡池上限断言**：`assert_boss_budget.py` 的「普通怪槽位填满」场景，Boss 登场清场会留下几只普通怪，测试又按上限补满 → 超出上限。改为「先看已有多少，再补到上限」。
+
+## 验证
+
+- `vibegame check .` PASSED（6 条 warning 为存量误报）。
+- 全套回归（`tests/` 下 test_skills / test_monsters / test_prep_and_fodder / test_combat_loop）逐套单独跑通。
