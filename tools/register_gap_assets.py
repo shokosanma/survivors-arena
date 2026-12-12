@@ -39,13 +39,16 @@ FX_REPLACE = {
 # Each effect is anchored on the art's own rotation / contact point, not on
 # the canvas centre.  See the delivery report for the reasoning.
 FX_PIVOT = {
-    "dust_puff": [0.38, 0.5],          # the visible dust cloud mass
-    "blade_placeholder": [0.42, 0.68],  # the steel blade body it spins about
-    "rock_placeholder": [0.44, 0.48],   # the stone mass
-    "stinger_placeholder": [0.34, 0.56],  # the wasp body, wings sweep behind
-    "scythe_placeholder": [0.57, 0.58],   # the crescent's mass centre
-    "frost_placeholder": [0.5, 0.5],      # the ice ring's hole
-    "sand_arc_placeholder": [0.5, 0.88],  # the ember arc's ground contact
+    # The generated FX sprites carry their visible mass in the middle of the
+    # image, so the project convention (every real asset is centered) holds
+    # for them as well - a custom anchor would only shift them off.
+    "dust_puff": [0.5, 0.5],
+    "blade_placeholder": [0.5, 0.5],
+    "rock_placeholder": [0.5, 0.5],
+    "stinger_placeholder": [0.5, 0.5],
+    "scythe_placeholder": [0.5, 0.5],
+    "frost_placeholder": [0.5, 0.5],
+    "sand_arc_placeholder": [0.5, 0.5],
 }
 
 # atlas key -> (file, frame prefix, cell size)
