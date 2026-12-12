@@ -176,7 +176,7 @@ architect 持有最完整的上下文，且共享 token 套餐额度紧张，不
 
 ---
 
-# Programmer
+# Programmer（Route A 自实现补记 · architect 回合写入）
 
 Route A（architect 自己实现）。实现依据 plan.md §1–§2 与 prd.md 全部 9 节；lead 对 §9
 R1 / R2 / R5 的裁决已按此实现。
@@ -316,3 +316,9 @@ R1 / R2 / R5 的裁决已按此实现。
 2. 若为实现重复计数，修 `scripts/Enemy.js`；若为断言过期，同步更新断言并写明理由。
 3. 补跑 `tests/test_skills` 与全量 `tests/` 回归。
 4. 跑一次 `vibegame check .` 与静态审查（auditor），把结论补进本段。
+
+## 补充：architect 回合的在途改动
+
+- `vibegame check .`（工作树静态校验）：见本次提交说明。architect 在本轮末尾又改了 `scripts/WaveDirector.js` 与 `scripts/XpOrb.js`（经验球读取本局经验倍率），已单独提交，保留可回溯性。
+- `tests/test_skills` 的运行在本条记录前仍在进行中，`assert_synergy.py` 是最后一个子套件。
+- 本文件原先已有 architect 自己写入的 `# Programmer` 段；为避免 H1 重复，第二个同名段改标为「Route A 自实现补记 · architect 回合写入」，两段内容均保留。
