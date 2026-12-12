@@ -704,7 +704,10 @@ export function summonerBehavior(enemy, ctx) {
         for (const point of enemy._castPoints || []) {
           // The director owns the roster: a rejected summon (the run is over,
           // the cap is reached) simply produces nothing (Edge 10).
-          director?.spawnMinion?.(summonType, point.x, point.y, 'summon')
+          // The whelps of the summoner are ordinary monsters: they count
+          // against the on-screen cap of the field. The independent budget
+          // belongs to the minions of the boss alone (PRD 4.2).
+          director?.spawnMinion?.(summonType, point.x, point.y, 'whelp')
         }
         for (const mark of enemy._castMarks || []) mark?.destroy?.()
         enemy._castMarks = []

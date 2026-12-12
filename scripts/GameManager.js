@@ -292,6 +292,10 @@ export default class GameManager extends Node {
     this.overlay.hideMenu()
     this.director?.stop?.()
     this._state = 'title'
+    // The frozen scaling belongs to the run that just ended. On the title
+    // screen the manager has to report the tier the player is about to
+    // pick - the same one the overlay shows - not the tier of the last run.
+    this.scaling = null
     this.hud.setVisible(false)
     this.touch.setEnabled(false)
     this.overlay.showMenu('title')

@@ -230,7 +230,7 @@ export default class WaveDirector extends Node {
    * @param {string} type prototype id
    * @param {number} x world x
    * @param {number} y world y
-   * @param {'split'|'summon'} [kind] which counter the spawn feeds
+   * @param {'split'|'summon'|'whelp'} [kind] which budget the spawn uses
    * @returns {Promise|null} null when the spawn is refused
    */
   spawnMinion(type, x, y, kind = 'summon') {
@@ -256,7 +256,7 @@ export default class WaveDirector extends Node {
     promise.then((node) => {
       if (!node) return
       if (kind === 'split') this.splitCount += 1
-      else {
+      else if (kind === 'summon') {
         this.summonCount += 1
         this._summoned.push(node)
       }
