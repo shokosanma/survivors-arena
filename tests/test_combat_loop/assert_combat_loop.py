@@ -540,16 +540,28 @@ print("== V51 the boss arrives ==")
 state = rt.state()
 boss = state["director"]["boss"]
 check(boss["alive"], f"the boss is alive ({boss})")
-check(boss["hp"] == 2000, f"the boss has 2000 HP ({boss['hp']})")
+check(boss["hp"] == 2500, f"the boss has 2500 HP ({boss['hp']})")
 check(state["hud"]["timerMode"] == "elapsed", f"the timer counts up ({state['hud']['timerMode']})")
 check(state["hud"]["bossBarRatio"] > 0, f"the boss bar is filled ({state['hud']['bossBarRatio']})")
 check(bool(rt.eval("return !!document.querySelector('#hud-boss-bar.is-visible');")), "the boss bar is visible")
 check(bool(state["hud"]["banner"]), f"the arrival banner is up ({state['hud']['banner']})")
 rt.screenshot(os.path.join(EVIDENCE, "boss_arrival.png"))
 
-print("== V52 the boss arrival clears the minions without drops ==")
+print("== V52 the boss arrival trims the field and the trimmed minions settle their experience ==")
+# PRD edge 10: the boss arrival clears the ordinary monsters down to
+# boss.maxResidual (3) and the cleared monsters settle their experience the
+# normal way. The "no experience drops in the boss phase" rule only covers the
+# deaths that happen inside the boss phase, not the arrival sweep.
+#
+# The timeline rows are muted for this case, so the only monsters on the field
+# are the twelve chargers below: a spawn from the timeline would add a monster
+# with a different experience value and blur the accounting. The rows are
+# restored right after the measurement.
 rt.eval(
     "const d = sceneTree.nodes.get('wave_director');"
+    "d.__savedRows = d.timeline.map(r => ({spawnRate: r.spawnRate, initialCount: r.initialCount}));"
+    "const first = d.timeline[0];"
+    "if (first) { first.spawnRate = 0; first.initialCount = 0; }"
     "d.start();"
     "const p = sceneTree.nodes.get('player').getPhysicsObject();"
     "for (let i = 0; i < 12; i++) d.debugSpawn('charger', p.x + 300 + i * 20, p.y);"
@@ -557,17 +569,58 @@ rt.eval(
 )
 rt.continue_frames(8)
 MINIONS = "sceneTree.findByTag('enemy').filter(e => !e.tags.includes('boss')).length"
-before = rt.eval(
-    "return {orbs: sceneTree.findByTag('xp_orb').length, enemies: %s};" % MINIONS
+# The experience total is "collected + still on the field": a level-up eats
+# progression.xp, so the level plus the curve rebuild what the player owns.
+XP_TOTAL = (
+    "(() => {"
+    " const p = sceneTree.nodes.get('progression');"
+    " let collected = p.xp;"
+    " for (let i = 1; i < p.level; i++) collected += p.xpToNextFor(i);"
+    " const onField = sceneTree.findByTag('xp_orb')"
+    "   .filter(o => o && !o._collected)"
+    "   .reduce((sum, o) => sum + (o.runtimeState().value || 0), 0);"
+    " const scale = typeof p.xpScale === 'number' ? p.xpScale : 1;"
+    " return {collected: collected, onField: onField, total: collected + onField, scale: scale};"
+    "})()"
 )
-rt.eval("sceneTree.nodes.get('wave_director').debugSetElapsed(262); return 'ok';")
+before = rt.eval(
+    "return {orbs: sceneTree.findByTag('xp_orb').length, enemies: %s, xp: %s};" % (MINIONS, XP_TOTAL)
+)
+rt.eval(
+    "const d = sceneTree.nodes.get('wave_director');"
+    "d.debugSetElapsed(262);"
+    # The boss row spawns ordinary monsters at 0.6/s; they would pollute the
+    # "the field is trimmed down to 3" reading, so the row is muted here too.
+    "const row = d.timeline[d.phaseIndex];"
+    "if (row) row.spawnRate = 0;"
+    "return 'ok';"
+)
 rt.continue_frames(15)
 after = rt.eval(
-    "return {orbs: sceneTree.findByTag('xp_orb').length, enemies: %s};" % MINIONS
+    "return {orbs: sceneTree.findByTag('xp_orb').length, enemies: %s, xp: %s};" % (MINIONS, XP_TOTAL)
 )
+rt.eval(
+    "const d = sceneTree.nodes.get('wave_director');"
+    "if (d.__savedRows) d.timeline.forEach((r, i) => {"
+    "  const s = d.__savedRows[i];"
+    "  if (s) { r.spawnRate = s.spawnRate; r.initialCount = s.initialCount; }"
+    "});"
+    "d.__savedRows = null;"
+    "return 'ok';"
+)
+removed = before["enemies"] - after["enemies"]
 check(before["enemies"] > 10, f"the field was crowded before the boss ({before['enemies']})")
-check(after["enemies"] <= 10, f"the boss arrival trimmed the field ({before['enemies']} -> {after['enemies']})")
-check(after["orbs"] == before["orbs"], f"the trimmed minions dropped nothing ({before['orbs']} -> {after['orbs']})")
+check(after["enemies"] <= 3,
+      f"the boss arrival trimmed the field to boss.maxResidual ({before['enemies']} -> {after['enemies']})")
+expected = removed * 5 * before["xp"]["scale"]
+check(
+    after["xp"]["total"] >= before["xp"]["total"] + expected * 0.85,
+    f"the trimmed minions settled their experience "
+    f"({before['xp']['total']} -> {after['xp']['total']}, expected about {expected})"
+)
+# The level-up that the trimmed experience earns freezes the world: the cards
+# are drained here so the next case (the berserk clock) runs on a live frame.
+drain_upgrades()
 
 print("== V54/V57 the berserk cycle ==")
 berserk = rt.eval(
@@ -627,6 +680,9 @@ dump("result.json", stats)
 RESULT_FIELDS = [
     "resultLabel", "elapsedSeconds", "kills", "level", "skills", "passives",
     "hp", "pickups", "deathCause", "berserkCount", "qualityTier", "modeLabel",
+    # Task 009: the settlement shows the difficulty tier and the starter skill
+    # that the run actually used.
+    "difficultyLabel", "starterSkillLabel",
 ]
 for field in RESULT_FIELDS:
     check(field in stats, f"the settlement has the field {field} ({sorted(stats.keys())})")

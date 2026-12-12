@@ -121,11 +121,14 @@ check(before == after, f"the locked swarm was not refunded ({before} -> {after})
 suite.dump("synergy_swarm_scythe_refund.json", {"before": before, "after": after})
 
 print("== ember_chain: the lightning jumps farther into the fire ==")
-# The chain range of Lv4 is 260; the burning monster stands 290 away.
+# The chain range of Lv4 is 300 (task 009 section 2.2); the burning monster
+# stands 330 away from the first jump point: out of reach on its own, inside
+# the reach of the synergy (+60).
 clear()
 suite.set_skill("chain_lightning", 4)
 suite.set_skill("scorching_field", 0)
-far = spawn_at(350, 0)
+spawn_at(60, 0)
+far = spawn_at(390, 0)
 suite.burn(far["id"], 10.0)
 suite.cast("chain_lightning")
 suite.tick(0.1)
@@ -139,7 +142,7 @@ suite.set_skill("scorching_field", 1)
 check("ember_chain" in active_synergies(),
       f"both skills are unlocked ({active_synergies()})")
 spawn_at(60, 0)
-far = spawn_at(350, 0)
+far = spawn_at(390, 0)
 suite.burn(far["id"], 10.0)
 suite.cast("chain_lightning")
 suite.tick(0.1)

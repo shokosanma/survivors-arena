@@ -36,13 +36,19 @@ def summon_boss():
     return boss()
 
 
+# The berserk clock reads the difficulty tier (task 009): the normal tier
+# waits 45 seconds for the first pulse, the easy tier 60 and the hard tier
+# 30. The tier is pinned here so the interval sequence below does not depend
+# on what another suite left in the local storage of the browser profile.
 suite.reset()
+rt.eval("localStorage.setItem('survivors:difficulty', 'normal'); return 'ok';")
+suite.reset()  # the page reads the stored tier again
 suite.start_combat()
 
 print("== the boss arrives (plan 4.7) ==")
 state = summon_boss()
 check(state is not None, f"the boss is on the field ({state})")
-check(state["maxHp"] == 2000, f"the boss keeps 2000 HP ({state['maxHp']})")
+check(state["maxHp"] == 2500, f"the boss keeps 2500 HP ({state['maxHp']})")
 check(state["state"] != "arrival", f"the arrival is over ({state['state']})")
 check(state["phase"] == 1, f"the boss starts in phase 1 ({state['phase']})")
 check(state["phaseName"] == "监工", f"the phase has a name ({state['phaseName']})")
@@ -93,17 +99,28 @@ armor = rt.eval(
 )
 check(armor["moved"] is False, "the knockback is still ignored in phase 2")
 
-print("== the summoned circlers count towards the cap (Edge 13) ==")
+print("== the summoned circlers run on their own quota (Edge 13) ==")
+# Task 009 section 4.2: the boss minions have their own quota (minionCap),
+# they no longer share the ordinary on-screen cap. The ordinary monsters of
+# the boss phase join the same roster, so the roster size is no longer the
+# number that reads the quota - the summoned minions are.
+quota = rt.eval(
+    "const d = sceneTree.nodes.get('wave_director');"
+    "const state = d.runtimeState ? d.runtimeState() : null;"
+    "return d.minionCap ?? (state ? state.minionCap : null);"
+)
+check(isinstance(quota, (int, float)) and quota > 0,
+      f"the boss has its own summon quota ({quota})")
 before = suite.director_state()["minionCount"]
 suite.tick(6.0)
 suite.settle()
 after = suite.director_state()
 circlers = suite.enemies_of("circler")
 check(len(circlers) == 3, f"the boss called three circlers ({len(circlers)})")
-check(after["minionCount"] == before + 3,
+check(after["minionCount"] >= before + 3,
       f"the circlers are on the roster ({before} -> {after['minionCount']})")
-check(after["minionCount"] <= after["cap"],
-      f"the roster stays inside the cap ({after['minionCount']} <= {after['cap']})")
+check(len(circlers) <= quota,
+      f"the summoned minions stay inside their own quota ({len(circlers)} <= {quota})")
 suite.dump("boss_summon.json", after)
 
 print("== the sand storm has a safe zone behind the boss (Edge 14) ==")
@@ -168,7 +185,13 @@ before_in = state["nextBerserkIn"]
 rt.eval("const b = %s; b.debugSetHp(0.2); return 'ok';" % BOSS)
 suite.tick(2.0)
 state = boss()
-check(state["berserkStacks"] == 1, f"the stacks did not reset ({state['berserkStacks']})")
+# Task 009 section 3.2: the phase track tops the stacks up to the floor of
+# the phase. The boss jumped from phase 1 to phase 3, so the floor of phase 3
+# (2) adds one layer on top of the layer of the clock.
+check(state["berserkStacks"] == 2,
+      f"the phase track topped the stacks up ({state['berserkStacks']})")
+check(state["berserkCount"] >= 2,
+      f"the topped up layer counts as a berserk ({state['berserkCount']})")
 check(state["nextBerserkIn"] <= before_in + 0.5,
       f"the berserk clock kept running ({before_in} -> {state['nextBerserkIn']})")
 check(state["nextBerserkIn"] < 60, f"the next pulse is not back at the start ({state['nextBerserkIn']})")
@@ -188,16 +211,19 @@ check(max(stacks) <= 3, f"the berserk stacks cap at 3 ({stacks})")
 suite.reset()
 suite.start_combat()
 summon_boss()
+# Task 009 section 3.2: the time track uses the interval of the difficulty
+# (45 seconds on the normal tier) and switches to intervalAfterMax (30
+# seconds) once the three stacks are reached.
 gaps = rt.eval(
     "const d = sceneTree.nodes.get('wave_director');"
     "const out = [];"
-    "for (const at of [60, 105, 140, 170]) {"
+    "for (const at of [45, 90, 135, 165]) {"
     "  d.debugSetBossElapsed(at);"
     "  out.push(Math.round(d.bossState().nextBerserkIn));"
     "}"
     "return out;"
 )
-check(gaps == [45, 35, 30, 30], f"the interval sequence shortens ({gaps})")
+check(gaps == [45, 45, 30, 30], f"the interval sequence shortens ({gaps})")
 suite.dump("boss_berserk.json", {"stacks": stacks, "gaps": gaps})
 
 print("== the health bar follows the phase thresholds (Edge 19) ==")

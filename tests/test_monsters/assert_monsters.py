@@ -54,7 +54,7 @@ check(protos["charger_whelp"]["hp"] == 12, "the charger whelp has 12 HP")
 check(protos["charger_whelp"]["behavior"] == "charger", "the whelp reuses the charger AI")
 check(protos["charger_whelp"]["xpValue"] < protos["charger"]["xpValue"],
       "the whelp is worth less than a charger")
-check(protos["boss"]["hp"] == 2000, "the boss keeps 2000 HP (plan 10, Q9)")
+check(protos["boss"]["hp"] == 2500, "the boss keeps 2500 HP (task 009 PRD 3.2)")
 suite.dump("protos.json", protos)
 
 print("== the enemy exposes the shared state machine fields (plan 7) ==")

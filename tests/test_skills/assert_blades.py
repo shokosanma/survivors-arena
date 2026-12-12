@@ -70,7 +70,11 @@ suite.rt.eval("sceneTree.nodes.get('skill_system').debugClearAll(); return 'ok';
 suite.quiet_field()
 suite.move_player(BASE["x"], BASE["y"])
 suite.solo("returning_blades", 4)
-suite.spawn("charger", BASE["x"] + 150, BASE["y"])
+# Task 009 section 2.2: the orbit radius of Lv4 is 120 now. A monster that
+# stands inside the ring would be cut by the orbit (6 damage) before the
+# blade comes home, so it stands outside: the blade ring is 120 px wide and
+# the monster is 250 px away, the blade never gets closer than 130 px.
+suite.spawn("charger", BASE["x"] + 250, BASE["y"])
 suite.settle()
 suite.calm_player()
 
