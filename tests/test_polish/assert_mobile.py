@@ -75,9 +75,10 @@ for (const menu of ['title', 'pause', 'portrait', 'result']) {
   // and put back the way it was.
   const wasHidden = root.style.display === 'none';
   if (wasHidden) root.style.display = 'block';
-  // The quality sub-panel is collapsed until it is opened; it is measured
-  // open so its buttons count too.
-  const panels = Array.from(root.querySelectorAll('.vg-quality-panel'));
+  // Every sub-panel (quality, difficulty, starter skill) is collapsed until
+  // it is opened; they are measured open so their buttons count too.
+  const panels = Array.from(root.querySelectorAll(
+    '.vg-quality-panel, .vg-difficulty-panel, .vg-starter-panel'));
   const panelStates = panels.map(p => p.style.display);
   panels.forEach(p => { p.style.display = 'flex'; });
   for (const b of root.querySelectorAll('button')) {

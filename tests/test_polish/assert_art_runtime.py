@@ -133,11 +133,28 @@ for phase in (1, 2, 3):
     check(frame["contactRadius"] == 32, f"the boss kept the 32px collider ({frame['contactRadius']})")
 
 print("== the boss rage tints the boss, it does not change the fight ==")
-tint = rt.eval("""
-const b = sceneTree.nodes.get('wave_director').bossNode;
-return b && b.visualObject ? b.visualObject.tintTopLeft : null;
-""")
-check(tint == 16777215, f"the boss is untinted outside of a rage ({tint})")
+
+
+def is_rage_tint(tint):
+    """The berserk glow: the red channel stays, green and blue drop."""
+    if tint is None:
+        return False
+    red = (tint >> 16) & 0xFF
+    green = (tint >> 8) & 0xFF
+    blue = tint & 0xFF
+    return red == 255 and green < 255 and blue < 255
+
+
+# The berserk phase track (GDD v1.3, task 009) guarantees a layer per phase
+# line: phase 2 gives at least one layer, phase 3 at least two. The boss is
+# therefore white in phase 1 and red from the phase 2 line on. The tint of
+# every phase was captured in the loop above.
+check(phases[1]["tint"] == 16777215,
+      f"the boss is untinted outside of a rage ({phases[1]['tint']})")
+check(is_rage_tint(phases[2]["tint"]),
+      f"the phase line tints the boss red ({phases[2]['tint']})")
+check(is_rage_tint(phases[3]["tint"]),
+      f"the boss keeps the red glow in phase 3 ({phases[3]['tint']})")
 
 print("== the arena uses the painted tile set ==")
 arena = dump("arena_visual.json", rt.eval("""

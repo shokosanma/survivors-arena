@@ -11,6 +11,7 @@ every hit, every skill and every boss berserk. The layer is checked here:
   - a frame cannot stack an unbounded number of sounds;
   - nothing writes an error into the console.
 """
+import json
 import os
 import sys
 
@@ -79,15 +80,26 @@ rt.eval(
 )
 rt.continue_frames(2)
 before = rt.state()["audio"]["attempts"]
+# The starter skill of the run is drawn from the six active skills (task 009,
+# the default is "random"), so the cast uses the skill the run really owns
+# instead of a hard coded one.
+cast_skill = rt.eval(
+    "const b = sceneTree.nodes.get('build_state');"
+    "const m = sceneTree.nodes.get('game_manager');"
+    "const levels = (b.runtimeState && b.runtimeState().skills) || {};"
+    "const own = Object.keys(levels).filter(id => (levels[id] || 0) > 0);"
+    "return own.length ? own[0] : (m.starterSkillResolved || 'returning_blades');"
+)
 rt.eval(
     "const s = sceneTree.nodes.get('skill_system');"
-    "s.debugCast('returning_blades');"
-    "return 'ok';"
+    "s.debugCast(%s);"
+    "return 'ok';" % json.dumps(cast_skill)
 )
 rt.continue_frames(4)
 after_cast = rt.state()["audio"]
 check(after_cast["attempts"] > before,
-      f"a skill cast reaches the audio layer ({before} -> {after_cast['attempts']})")
+      f"a skill cast reaches the audio layer ({before} -> {after_cast['attempts']}, "
+      f"cast {cast_skill})")
 dump("audio_state.json", after_cast)
 
 print("== a frame cannot stack an unbounded number of sounds ==")

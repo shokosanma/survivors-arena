@@ -283,13 +283,28 @@ summoner = suite.enemy("summoner")
 check(summoner["state"] == "keepAway", f"the summoner keeps its distance ({summoner['state']})")
 away = (summoner["vx"] * (summoner["x"] - pos["x"]) + summoner["vy"] * (summoner["y"] - pos["y"])) > 0
 check(away, f"the summoner backs away from a closer player ({summoner['vx']}, {summoner['vy']})")
+# The budget of the whelps is measured before the cast, so the delta shows
+# exactly what the two whelps did to the roster.
+BUDGET = ("const d = sceneTree.nodes.get('wave_director');"
+          "return {summonCount: d.summonCount, summonedCount: d.summonedCount,"
+          "  ordinaryCount: d.ordinaryCount, minionCap: d.minionCap};")
+before_cast = rt.eval(BUDGET)
 suite.set_state(summoner["id"], "cast", 1.0)
 suite.tick(1.4)
 whelps = suite.enemies_of("charger_whelp")
 check(len(whelps) == 2, f"two whelps appeared ({len(whelps)})")
 check(all(whelp["hp"] == 12 for whelp in whelps), f"the whelps have 12 HP ({whelps})")
-check(suite.director_state()["summonCount"] == 2,
-      f"the director counted the summons ({suite.director_state()['summonCount']})")
+after_cast = rt.eval(BUDGET)
+# Task 009 (lead decision on the P1 finding): the whelps of the campaign
+# summoner are ORDINARY monsters. They take a slot of the ordinary on-screen
+# cap and they never take a slot of the boss minion budget, so the director's
+# minion counter stays at 0 while the ordinary counter grows by the two.
+check(after_cast["summonCount"] == before_cast["summonCount"],
+      f"the campaign whelps take no boss minion slot ({after_cast['summonCount']})")
+check(after_cast["summonedCount"] == 0,
+      f"no boss minion stands on the field ({after_cast['summonedCount']})")
+check(after_cast["ordinaryCount"] - before_cast["ordinaryCount"] == 2,
+      f"the whelps are ordinary monsters ({before_cast['ordinaryCount']} -> {after_cast['ordinaryCount']})")
 
 print("== the director gates every summon (Edge 10) ==")
 gates = rt.eval(
