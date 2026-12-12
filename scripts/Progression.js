@@ -40,12 +40,25 @@ export default class Progression extends Node {
     this.pendingUpgrades = 0
     this.upgradeCount = 0
     this.options = []
+    // The experience multiplier of this run (the difficulty scales the monster
+    // side and the experience side, never the player's own growth).
+    this.xpScale = 1
     this._rng = random
     this._spawnOrder = 0
     this._ready = true
   }
 
   // === public API ===
+
+  /**
+   * Take the scaling of this run (the game manager computes it once, when the
+   * run starts, and hands it over here).
+   */
+  setScaling(scaling) {
+    const value = Number(scaling?.xpScale)
+    this.xpScale = Number.isFinite(value) && value > 0 ? value : 1
+    return this.xpScale
+  }
 
   /** Experience needed to reach the next level. */
   get xpToNext() {
@@ -109,8 +122,11 @@ export default class Progression extends Node {
       return null
     }
     const amount = Number(value) || (this.cfg.orbValue ?? 5)
+    // The difficulty scales the value of an orb; the drop rate and the drop
+    // count stay exactly as they are.
+    const scaled = amount * (this.xpScale || 1)
     const promise = this.instantiate('entities/xp_orb.node.json', {
-      x, y, value: amount, pickupTag: 'xp_orb', spawnOrder: this._spawnOrder++,
+      x, y, value: scaled, pickupTag: 'xp_orb', spawnOrder: this._spawnOrder++,
     })
     promise
       .then((node) => {
@@ -149,6 +165,12 @@ export default class Progression extends Node {
     // Every corpse that reaches the progression is a kill (the boss reports
     // itself through the same death pipeline).
     this.kills += 1
+    // During the boss phase nothing drops any experience: not the boss, not
+    // its minions and not the ordinary monsters that keep spawning. The
+    // clearing at the boss' arrival still settles, because it happens before
+    // the boss phase begins.
+    const director = this.sceneTree?.nodes?.get('wave_director')
+    if (director?.bossDropsBlocked) return 0
     const type = enemy?.type || 'charger'
     const entry = this.cfg.dropTable?.[type]
     if (!entry) return 0
@@ -166,31 +188,65 @@ export default class Progression extends Node {
   /**
    * Roll the three upgrade cards.
    *
-   * The first `guaranteedNewSkillUpgrades` upgrades always offer at least one
-   * skill the player has not picked yet (the card is marked NEW).
+   * The candidates are assembled by fixed slots, not by a pure random draw:
+   *
+   *   1. the depth guarantee — an object at Lv >= 3 that is not maxed out
+   *      brings its next level into the candidates;
+   *   2. the owned guarantee — only when there is no depth guarantee, one
+   *      unlocked object joins the candidates;
+   *   3. the free slot — anything else from the pool.
+   *
+   * The first `guaranteedNewSkillUpgrades` upgrades keep offering at least one
+   * skill the player has not picked yet (the card is marked NEW). A starter
+   * skill is already unlocked, so it never counts as NEW.
    */
   rollOptions() {
     const pool = this.buildCardPool()
     if (pool.length === 0) return []
 
-    const choiceCount = this.cfg.upgradeCardPool?.choiceCount ?? 3
-    const guaranteed = this.cfg.upgradeCardPool?.guaranteedNewSkillUpgrades ?? 3
+    const cardCfg = this.cfg.upgradeCardPool || {}
+    const choiceCount = cardCfg.choiceCount ?? 3
+    const depthLevel = cardCfg.guaranteedDepthLevel ?? 3
+    const guaranteed = cardCfg.guaranteedNewSkillUpgrades ?? 3
     const needNew = this.upgradeCount < guaranteed
-    const newSkills = pool.filter((opt) => opt.kind === 'skill' && opt.isNew)
 
     const chosen = []
     const taken = new Set()
 
-    if (needNew && newSkills.length > 0) {
-      const pick = newSkills[Math.floor(this._rng() * newSkills.length) % newSkills.length]
+    const take = (list) => {
+      const open = list.filter((opt) => !taken.has(opt.key))
+      if (open.length === 0) return false
+      const index = Math.floor(this._rng() * open.length) % open.length
+      const pick = open[index]
       chosen.push(pick)
       taken.add(pick.key)
+      return true
     }
 
-    const rest = pool.filter((opt) => !taken.has(opt.key))
-    while (chosen.length < choiceCount && rest.length > 0) {
-      const index = Math.floor(this._rng() * rest.length) % rest.length
-      chosen.push(rest.splice(index, 1)[0])
+    // Slot 1: the depth guarantee.
+    const depth = pool.filter((opt) => opt.currentLevel >= depthLevel)
+    if (depth.length > 0) take(depth)
+
+    // Slot 2: the owned guarantee (only when the depth slot stayed empty).
+    if (chosen.length === 0 && cardCfg.guaranteedOwnedSlot !== false) {
+      const owned = pool.filter((opt) => opt.currentLevel >= 1)
+      if (owned.length > 0) take(owned)
+      else take(pool)
+    }
+
+    // The NEW skill guarantee of the first upgrades (it runs beside the
+    // slots above, so it takes one of the free slots).
+    if (needNew) {
+      const newSkills = pool.filter((opt) => opt.kind === 'skill' && opt.isNew)
+      if (newSkills.length > 0) take(newSkills)
+    }
+
+    // The free slot and the top-up to exactly `choiceCount` cards. The pool
+    // never holds a maxed out object, so the top-up cannot offer one.
+    while (chosen.length < choiceCount) {
+      const rest = pool.filter((opt) => !taken.has(opt.key))
+      if (rest.length === 0) break
+      take(rest)
     }
 
     this.options = chosen
@@ -214,9 +270,11 @@ export default class Progression extends Node {
         id,
         category: def.category || 'offense',
         icon: def.icon || '◈',
+        iconKey: def.iconKey || '',
         label: level === 0 ? `NEW · ${def.label || id}` : `${def.label || id} Lv${level}→Lv${next}`,
         desc: entry?.desc || '',
         level: next,
+        currentLevel: level,
         isNew: level === 0,
         maxLevel,
       })
@@ -234,9 +292,11 @@ export default class Progression extends Node {
         id,
         category: def.category || 'utility',
         icon: PASSIVE_ICONS[def.icon] || '◆',
+        iconKey: def.iconKey || '',
         label: level === 0 ? `NEW · ${def.label || id}` : `${def.label || id} Lv${level}→Lv${next}`,
         desc: entry?.desc || '',
         level: next,
+        currentLevel: level,
         isNew: level === 0,
         maxLevel,
       })
@@ -281,6 +341,17 @@ export default class Progression extends Node {
       pickups: this.pickups,
       kills: this.kills,
       orbCount: this.orbCount(),
+      xpScale: this.xpScale,
+      upgradeCount: this.upgradeCount,
+      optionDetails: this.options.map((o) => ({
+        key: o.key,
+        kind: o.kind,
+        id: o.id,
+        level: o.level,
+        currentLevel: o.currentLevel ?? 0,
+        isNew: !!o.isNew,
+        iconKey: o.iconKey || '',
+      })),
       upgrade: {
         visible: this.sceneTree.nodes.get('upgrade_choice')?.isVisible?.() ?? false,
         pending: this.pendingUpgrades,

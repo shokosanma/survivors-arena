@@ -2,8 +2,8 @@
   "seed": 20261109,
   "seedNote": "战斗随机（暴击 / 卡池 / 掉落 / 敌方 AI 分叉）的种子。每一局开始时用 seed + 局号重新播种，同一颗种子可以复现同一局。",
   "xpCurve": {
-    "base": 20,
-    "step": 15,
+    "base": 18,
+    "step": 8,
     "formula": "xpToNext(n) = base + step * (n - 1)"
   },
 
@@ -21,8 +21,14 @@
     "sneak": { "dropCount": 1, "orbValue": 6 },
     "summoner": { "dropCount": 1, "orbValue": 8 },
     "shieldbearer": { "dropCount": 1, "orbValue": 10 },
+    "dust_wisp": { "dropCount": 1, "orbValue": 3 },
+    "shard": { "dropCount": 1, "orbValue": 4 },
+    "empty_jar": { "dropCount": 1, "orbValue": 5 },
+    "sand_husk": { "dropCount": 1, "orbValue": 6 },
     "boss": { "dropCount": 0, "orbValue": 0 }
   },
+
+  "dropDisabledInBossPhase": true,
 
   "extraDropChance": {
     "source": "passive:scavenging_intuition",
@@ -34,7 +40,9 @@
     "skillPoolSize": 6,
     "passivePoolSize": 6,
     "guaranteedNewSkillUpgrades": 3,
-    "guaranteeNote": "前 3 次升级必定至少出现 1 个新解锁的主动技能（卡面标记 NEW）。"
+    "guaranteedDepthLevel": 3,
+    "guaranteedOwnedSlot": true,
+    "guaranteeNote": "前 3 次升级必定至少出现 1 个新解锁的主动技能（卡面标记 NEW）。深度保底位优先：持有 Lv3 及以上且未满级的对象，它的下一级必定在候选中。"
   },
 
   "levelUpBanner": "升级了"

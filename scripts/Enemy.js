@@ -1,6 +1,7 @@
 import { Node } from '../engine/Node.js'
 import { loadJson } from './ConfigStore.js'
 import { getBehavior } from './enemyBehaviors.js'
+import { UNSCALED_ENEMY_TYPES } from './difficulty.js'
 import * as marks from './skillMarks.js'
 
 const DEG = Math.PI / 180
@@ -24,6 +25,12 @@ const ENEMY_TEXTURES = {
   sneak: 'enemy_sneak',
   summoner: 'enemy_summoner',
   shieldbearer: 'enemy_shieldbearer',
+  // The four low threat fillers reuse existing sprites and tell themselves
+  // apart by their tint and their size.
+  dust_wisp: 'enemy_splitter',
+  shard: 'enemy_splitter',
+  empty_jar: 'enemy_bladder',
+  sand_husk: 'enemy_splitter',
 }
 
 // The sneak is a glass wraith: it is permanently translucent, the stealth
@@ -49,10 +56,13 @@ export default class Enemy extends Node {
     this.playerCfg = await loadJson('config/player.json')
 
     this.type = this.config.type || 'charger'
-    this.proto = this.cfg.enemies?.[this.type] || null
-    if (!this.proto) {
+    const baseProto = this.cfg.enemies?.[this.type] || null
+    if (!baseProto) {
       console.error(`Enemy: unknown enemy type "${this.type}"`)
     }
+    // The difficulty scales the ordinary monsters. The boss and the children
+    // of a splitter keep the numbers of their own prototype.
+    this.proto = this._scaledProto(baseProto)
     const proto = this.proto || {}
 
     this.maxHp = proto.hp ?? 1
@@ -89,6 +99,7 @@ export default class Enemy extends Node {
     // reuse the same template with a smaller footprint.
     this.colliderRadius = proto.colliderRadius ?? this.contactRadius
     this.visualScale = proto.visualScale ?? 1
+    this.tint = proto.tint || ''
 
     this.dead = false
     this._destroyed = false
@@ -288,6 +299,50 @@ export default class Enemy extends Node {
     if (current) this.animationPlayer?.play?.(current)
     this._baseAlpha = TRANSLUCENT_TYPES[this.type] ?? 1
     if (this._baseAlpha < 1) visual?.setAlpha?.(this._baseAlpha)
+    this._applyTint(visual)
+  }
+
+  /**
+   * The tint of the prototype paints the sprite (the four low threat
+   * fillers tell themselves apart by their colour). A tint is a visual
+   * layer only: it never touches the collider or the damage.
+   */
+  _applyTint(visual) {
+    const color = this._tintColor(this.proto?.tint)
+    if (color === null) return
+    visual?.setTint?.(color)
+  }
+
+  /** '#rrggbb' or '0xrrggbb' as a number; null when there is no tint. */
+  _tintColor(value) {
+    const text = String(value || '').trim()
+    if (!text) return null
+    const hex = text.startsWith('#') ? text.slice(1) : (text.startsWith('0x') || text.startsWith('0X') ? text.slice(2) : text)
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null
+    return parseInt(hex, 16)
+  }
+
+  /**
+   * The prototype of this monster, scaled by the difficulty.
+   *
+   * Only ordinary monsters are scaled (the exclusion list is the boss and the
+   * splitter children). The contact damage and the skill damage of a monster
+   * are scaled together, so a harder difficulty really hurts more.
+   */
+  _scaledProto(base) {
+    if (!base) return null
+    if (UNSCALED_ENEMY_TYPES.has(this.type)) return base
+    const hpScale = Number(this.config?.hpScale)
+    const dmgScale = Number(this.config?.dmgScale)
+    if (!Number.isFinite(hpScale) || !Number.isFinite(dmgScale)) return base
+    if (hpScale === 1 && dmgScale === 1) return base
+    const scaled = { ...base }
+    scaled.hp = (base.hp ?? 1) * hpScale
+    scaled.damage = (base.damage ?? 0) * dmgScale
+    for (const key of ['rockDamage', 'explodeDamage', 'blinkDamage', 'slashDamage', 'sweepDamage']) {
+      if (typeof base[key] === 'number') scaled[key] = base[key] * dmgScale
+    }
+    return scaled
   }
 
   /**
@@ -386,6 +441,7 @@ export default class Enemy extends Node {
       statuses: { ...this.statuses },
       colliderRadius: this.colliderRadius,
       visualScale: this.visualScale,
+      tint: this.tint,
       frozen: marks.isFrozen(this),
       burning: marks.isBurning(this),
       speedFactor: marks.speedFactor(this),
@@ -418,6 +474,20 @@ export default class Enemy extends Node {
   /** Force the facing vector. */
   debugSetFacing(x, y) {
     return this.setFacing(x, y)
+  }
+
+  /**
+   * Kill the monster through the normal death pipeline.
+   *
+   * The wave director uses this when it clears the field at the boss'
+   * arrival: the corpse leaves the roster, the experience is settled and the
+   * node is removed, exactly like a monster the player killed.
+   */
+  defeat() {
+    if (this.dead || this._destroyed) return false
+    this.hp = 0
+    this._die()
+    return true
   }
 
   /** Kill the monster outright (no damage pipeline involved). */

@@ -143,6 +143,14 @@
                   "action": "toggleFullscreen"
                 },
                 {
+                  "label": "难度档位",
+                  "action": "openDifficulty"
+                },
+                {
+                  "label": "初始技能",
+                  "action": "openStarterSkill"
+                },
+                {
                   "label": "画质档位",
                   "action": "openQuality"
                 }

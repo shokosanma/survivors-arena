@@ -12,6 +12,9 @@ import { Node } from '../engine/Node.js'
  * and SceneTree.findByTag both honour it), which is why the pool can keep
  * the instances around without them ever costing a frame.
  */
+/** The configuration keys that hold a node reference. */
+const NODE_REFERENCE_KEYS = ['build', 'system', 'pool']
+
 export default class SkillEffect extends Node {
   ready() {
     this.active = false
@@ -31,7 +34,27 @@ export default class SkillEffect extends Node {
    * @param {object} config the effect configuration
    */
   activate(config) {
-    this.config = { ...this.config, ...(config || {}) }
+    const payload = { ...(config || {}) }
+    // The node references (the build, the skill system, the pool) stay
+    // reachable as this.config.build & co, but they are not enumerable: a
+    // runtime snapshot has to be able to serialise the configuration, and a
+    // node reference would make it circular.
+    const refs = {}
+    for (const key of NODE_REFERENCE_KEYS) {
+      if (key in payload) {
+        refs[key] = payload[key]
+        delete payload[key]
+      }
+    }
+    this.config = { ...this.config, ...payload }
+    for (const [key, value] of Object.entries(refs)) {
+      Object.defineProperty(this.config, key, {
+        value,
+        enumerable: false,
+        configurable: true,
+        writable: true,
+      })
+    }
     this.active = true
     this.enabled = true
     this.skillCategory = this.config.skillCategory || this.skillCategory

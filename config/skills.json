@@ -30,7 +30,7 @@
             "returnDamage": 0,
             "trailMaxPoints": 240
           },
-          "desc": "2 把刀绕你转 1.2 圈后沿切线飞出，飞行中每把刀最多命中 3 次；每次命中造成 6 点伤害（普通怪 HP 的 20%）。冷却 3.0s。"
+          "desc": "2 把刀在半径 90 处绕你转 1.2 圈后沿切线飞出，飞行中每把刀最多命中 3 次；每次命中造成 6 点伤害。冷却 3.0s。"
         },
         {
           "level": 2,
@@ -39,7 +39,7 @@
             "damage": 6,
             "hitRadius": 22,
             "bladeCount": 3,
-            "orbitRadius": 90,
+            "orbitRadius": 120,
             "orbitTurns": 1.2,
             "orbitSecondsPerTurn": 0.5,
             "orbitDuration": 0.6,
@@ -54,7 +54,7 @@
             "returnDamage": 0,
             "trailMaxPoints": 240
           },
-          "desc": "刀数 2 → 3，环绕密度提高；每次命中仍是 6 点伤害，冷却 3.0s → 2.8s。"
+          "desc": "环绕半径 90 → 120：刀从更外圈划过，覆盖范围明显变大；刀数同时 2 → 3，伤害仍是 6，冷却 3.0s → 2.8s。"
         },
         {
           "level": 3,
@@ -63,7 +63,7 @@
             "damage": 6,
             "hitRadius": 22,
             "bladeCount": 3,
-            "orbitRadius": 100,
+            "orbitRadius": 120,
             "orbitTurns": 4,
             "orbitSecondsPerTurn": 0.5,
             "orbitDuration": 4.0,
@@ -78,7 +78,7 @@
             "returnDamage": 0,
             "trailMaxPoints": 240
           },
-          "desc": "刀不再飞出：改为持续环绕，直到累计命中 4 个目标或持续 4s 后才消散。覆盖时长从约 1.5s 提升到 4s。"
+          "desc": "刀不再飞出：改为在半径 120 持续环绕 4 圈，直到累计命中 4 个目标或持续 4s 后才消散。"
         },
         {
           "level": 4,
@@ -87,7 +87,7 @@
             "damage": 6,
             "hitRadius": 22,
             "bladeCount": 3,
-            "orbitRadius": 100,
+            "orbitRadius": 120,
             "orbitTurns": 1.2,
             "orbitSecondsPerTurn": 0.5,
             "orbitDuration": 0.6,
@@ -102,7 +102,7 @@
             "returnDamage": 4,
             "trailMaxPoints": 240
           },
-          "desc": "刀飞出后返回玩家，返回途中构成第二段判定（可再次命中，返回段伤害 4）。"
+          "desc": "刀飞出后返回玩家（环绕半径仍是 120），返回途中构成第二段判定（可再次命中，返回段伤害 4）。"
         },
         {
           "level": 5,
@@ -111,7 +111,7 @@
             "damage": 6,
             "hitRadius": 22,
             "bladeCount": 4,
-            "orbitRadius": 100,
+            "orbitRadius": 120,
             "orbitTurns": 4,
             "orbitSecondsPerTurn": 0.5,
             "orbitDuration": 4.0,
@@ -126,9 +126,10 @@
             "returnDamage": 0,
             "trailMaxPoints": 240
           },
-          "desc": "刀在环绕时留下轨迹，轨迹上的敌人每 0.4s 受到 2 点伤害；刀数 4。"
+          "desc": "刀在环绕时留下轨迹（半径 120），轨迹上的敌人每 0.4s 受到 2 点伤害；刀数 4。"
         }
-      ]
+      ],
+      "iconKey": "ui_icon_returning_blades"
     },
     "chain_lightning": {
       "label": "链式闪电",
@@ -152,7 +153,7 @@
             "arcDuration": 2.5,
             "arcWidth": 6
           },
-          "desc": "首发 + 弹射 3 次，每跳衰减 25%（9 → 6.75 → 5.1）。冷却 4.0s。"
+          "desc": "首发 + 弹射 3 次，单跳距离 180，每跳衰减 25%（9 → 6.75 → 5.1）。冷却 4.0s。"
         },
         {
           "level": 2,
@@ -161,14 +162,14 @@
             "damage": 9,
             "chainCount": 4,
             "decay": 0.75,
-            "chainRange": 180,
+            "chainRange": 240,
             "preferMarked": "tie",
             "arcDamage": 0,
             "arcTick": 0.5,
             "arcDuration": 2.5,
             "arcWidth": 6
           },
-          "desc": "弹射次数 3 → 4。"
+          "desc": "单跳距离 180 → 240：弹射次数同时 3 → 4，链条能跨过更远的空隙；每跳伤害不变。"
         },
         {
           "level": 3,
@@ -177,14 +178,14 @@
             "damage": 9,
             "chainCount": 4,
             "decay": 1.0,
-            "chainRange": 180,
+            "chainRange": 240,
             "preferMarked": "tie",
             "arcDamage": 0,
             "arcTick": 0.5,
             "arcDuration": 2.5,
             "arcWidth": 6
           },
-          "desc": "取消伤害衰减：每一跳都是满伤 9。"
+          "desc": "取消伤害衰减：每一跳都是满伤 9（单跳距离仍是 240）。"
         },
         {
           "level": 4,
@@ -193,14 +194,14 @@
             "damage": 9,
             "chainCount": 4,
             "decay": 1.0,
-            "chainRange": 260,
+            "chainRange": 300,
             "preferMarked": "force",
             "arcDamage": 0,
             "arcTick": 0.5,
             "arcDuration": 2.5,
             "arcWidth": 6
           },
-          "desc": "弹射距离 180 → 260，并强制优先跳向被引燃 / 被冻结的敌人。"
+          "desc": "单跳距离 240 → 300，并强制优先跳向被引燃 / 被冻结的敌人。"
         },
         {
           "level": 5,
@@ -209,16 +210,17 @@
             "damage": 9,
             "chainCount": 4,
             "decay": 1.0,
-            "chainRange": 260,
+            "chainRange": 300,
             "preferMarked": "force",
             "arcDamage": 4,
             "arcTick": 0.5,
             "arcDuration": 2.5,
             "arcWidth": 6
           },
-          "desc": "链中敌人之间生成持续雷弧，弧上敌人每 0.5s 受到电击伤害。"
+          "desc": "链中敌人之间生成持续雷弧，弧上敌人每 0.5s 受到电击伤害（单跳距离仍是 300）。"
         }
-      ]
+      ],
+      "iconKey": "ui_icon_chain_lightning"
     },
     "scorching_field": {
       "label": "灼热领域",
@@ -348,7 +350,8 @@
           },
           "desc": "领域中心生成上升火柱，把敌人向中心拉扯；重叠敌人按层数受到递增伤害。"
         }
-      ]
+      ],
+      "iconKey": "ui_icon_scorching_field"
     },
     "stinger_swarm": {
       "label": "追猎蜂群",
@@ -385,7 +388,7 @@
             "cooldown": 1.2,
             "damage": 4,
             "swarmCount": 3,
-            "blastRadius": 40,
+            "blastRadius": 70,
             "blastDamageRatio": 0,
             "beeSpeed": 420,
             "hitCooldown": 0,
@@ -398,7 +401,7 @@
             "splitSpeedMultiplier": 1.6,
             "beeRadius": 8
           },
-          "desc": "蜂数 2 → 3。"
+          "desc": "爆炸半径 40 → 70：一只蜂清掉一小片怪；蜂数同时 2 → 3，每只伤害仍是 4。"
         },
         {
           "level": 3,
@@ -406,7 +409,7 @@
             "cooldown": 1.2,
             "damage": 4,
             "swarmCount": 3,
-            "blastRadius": 40,
+            "blastRadius": 70,
             "blastDamageRatio": 0,
             "beeSpeed": 420,
             "hitCooldown": 0.3,
@@ -419,7 +422,7 @@
             "splitSpeedMultiplier": 1.6,
             "beeRadius": 8
           },
-          "desc": "蜂改为扇形错开飞行，并对同一目标有 0.3s 命中冷却。"
+          "desc": "蜂改为扇形错开飞行，并对同一目标有 0.3s 命中冷却（爆炸半径仍是 70）。"
         },
         {
           "level": 4,
@@ -427,7 +430,7 @@
             "cooldown": 1.2,
             "damage": 4,
             "swarmCount": 3,
-            "blastRadius": 40,
+            "blastRadius": 70,
             "blastDamageRatio": 0,
             "beeSpeed": 420,
             "hitCooldown": 0.3,
@@ -440,7 +443,7 @@
             "splitSpeedMultiplier": 1.6,
             "beeRadius": 8
           },
-          "desc": "锁定最低血量目标（补刀），且每次击杀返还 0.5s 冷却。"
+          "desc": "锁定最低血量目标（补刀），且每次击杀返还 0.5s 冷却（爆炸半径仍是 70）。"
         },
         {
           "level": 5,
@@ -448,7 +451,7 @@
             "cooldown": 1.2,
             "damage": 4,
             "swarmCount": 3,
-            "blastRadius": 40,
+            "blastRadius": 70,
             "blastDamageRatio": 0,
             "beeSpeed": 420,
             "hitCooldown": 0.3,
@@ -461,9 +464,10 @@
             "splitSpeedMultiplier": 1.6,
             "beeRadius": 8
           },
-          "desc": "蜂命中后分裂成 2 只小蜂（伤害减半、速度更快）。"
+          "desc": "蜂命中后分裂成 2 只小蜂（伤害减半、速度更快）（爆炸半径仍是 70）。"
         }
-      ]
+      ],
+      "iconKey": "ui_icon_stinger_swarm"
     },
     "frost_nova": {
       "label": "冰封新星",
@@ -578,7 +582,8 @@
           },
           "desc": "玩家静止超过 0.5s 时提前触发新星，且半径 +50%（奖励站桩）。"
         }
-      ]
+      ],
+      "iconKey": "ui_icon_frost_nova"
     },
     "blood_scythe": {
       "label": "血镰",
@@ -703,7 +708,8 @@
           },
           "desc": "击杀敌人立即刷新血镰冷却（斩杀流：清场越快，镰越快）。"
         }
-      ]
+      ],
+      "iconKey": "ui_icon_blood_scythe"
     }
   },
   "synergies": [

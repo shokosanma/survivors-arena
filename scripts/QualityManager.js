@@ -163,7 +163,12 @@ export default class QualityManager extends Node {
     if (!this._banner) return
     this._banner.textContent = text
     this._banner.style.display = 'block'
-    if (this._bannerTimer) this._bannerTimer.remove()
+    // The banner timer is a plain window timer, so it is cleared with
+    // clearTimeout (a Phaser timer event would need .remove()).
+    if (this._bannerTimer) {
+      clearTimeout(this._bannerTimer)
+      this._bannerTimer = null
+    }
     this._bannerTimer = setTimeout(() => {
       if (this._banner) this._banner.style.display = 'none'
     }, 2600)

@@ -28,5 +28,69 @@
       "boss": "audio/bgm_boss.mp3",
       "result": "audio/bgm_result.mp3"
     }
+  },
+
+  "difficulty": {
+    "storageKey": "survivors:difficulty",
+    "default": "normal",
+    "note": "难度只缩放怪物侧与经验侧，不缩放玩家的成长曲线；狂暴阶段轨在任何档位都不变。",
+    "tiers": {
+      "easy": {
+        "label": "行沙",
+        "desc": "怪更软、更少，升级更早。适合第一次见遗迹。",
+        "enemyHpScale": 0.7,
+        "enemyDamageScale": 0.6,
+        "playerDamageScale": 0.75,
+        "spawnRateScale": 0.75,
+        "enemyCap": { "mobile": 40, "desktop": 60, "portraitDegraded": 26 },
+        "bossOrdinaryCap": { "mobile": 16, "desktop": 24, "portraitDegraded": 10 },
+        "bossMinionCap": { "mobile": 4, "desktop": 6, "portraitDegraded": 3 },
+        "bossHpScale": 0.75,
+        "berserkIntervalSeconds": 60,
+        "xpScale": 1.15
+      },
+      "normal": {
+        "label": "拾荒",
+        "desc": "设计基准。怪、伤害与节奏都按原设计走。",
+        "enemyHpScale": 1,
+        "enemyDamageScale": 1,
+        "playerDamageScale": 1,
+        "spawnRateScale": 1,
+        "enemyCap": { "mobile": 60, "desktop": 90, "portraitDegraded": 40 },
+        "bossOrdinaryCap": { "mobile": 24, "desktop": 36, "portraitDegraded": 16 },
+        "bossMinionCap": { "mobile": 8, "desktop": 12, "portraitDegraded": 6 },
+        "bossHpScale": 1,
+        "berserkIntervalSeconds": 45,
+        "xpScale": 1
+      },
+      "hard": {
+        "label": "监工",
+        "desc": "怪更硬、更密、更多，升级更晚。留给熟悉遗迹的人。",
+        "enemyHpScale": 1.35,
+        "enemyDamageScale": 1.4,
+        "playerDamageScale": 1,
+        "spawnRateScale": 1.25,
+        "enemyCap": { "mobile": 60, "desktop": 90, "portraitDegraded": 40 },
+        "bossOrdinaryCap": { "mobile": 24, "desktop": 36, "portraitDegraded": 16 },
+        "bossMinionCap": { "mobile": 8, "desktop": 12, "portraitDegraded": 6 },
+        "bossHpScale": 1.3,
+        "berserkIntervalSeconds": 30,
+        "xpScale": 0.85
+      }
+    }
+  },
+
+  "starterSkill": {
+    "storageKey": "survivors:starterSkill",
+    "default": "random",
+    "options": [
+      "random",
+      "returning_blades",
+      "chain_lightning",
+      "scorching_field",
+      "stinger_swarm",
+      "frost_nova",
+      "blood_scythe"
+    ]
   }
 }

@@ -1,6 +1,13 @@
 import { Node } from '../engine/Node.js'
 import { loadJson } from './ConfigStore.js'
-import { seedRandom } from './random.js'
+import { seedRandom, random } from './random.js'
+import {
+  DIFFICULTY_TIERS,
+  resolveScaling,
+  resolveStarterSkill,
+  starterSkillLabel,
+  tierLabel,
+} from './difficulty.js'
 
 export default class GameManager extends Node {
   async ready() {
@@ -9,6 +16,7 @@ export default class GameManager extends Node {
     this.elements = await loadJson('config/elements.json')
     this.settings = await loadJson('config/settings.json')
     this.progressionCfg = await loadJson('config/progression.json')
+    this.directorCfg = await loadJson('config/director.json')
 
     this.arena = this.getChild('Arena')
     this.arenaBuilder = this.getChild('ArenaBuilder')
@@ -83,6 +91,13 @@ export default class GameManager extends Node {
     this.touch.setEnabled(false)
     this._ready = true
 
+    // The menus read the difficulty and the starter skill from here, and the
+    // overlay is built before this node is ready, so the labels are refreshed
+    // once the settings are loaded.
+    this.overlay?._refreshDifficultyLabels?.()
+    this.overlay?._refreshStarterSkillLabels?.()
+    this.overlay?._refreshPauseInfo?.()
+
     // The title track is queued here; the audio layer waits for the first
     // user gesture before it can actually play (mobile autoplay policy).
     this.audio?.playMusic?.('title')
@@ -117,6 +132,79 @@ export default class GameManager extends Node {
   setQualityTier(tier) {
     this.quality?.setTier(tier)
     this.overlay?._refreshQualityLabels?.()
+  }
+
+  /** The difficulty tier of the next run ('easy' / 'normal' / 'hard'). */
+  getDifficultyTier() {
+    const block = this.settings?.difficulty || {}
+    const key = block.storageKey || 'survivors:difficulty'
+    const fallback = block.default || 'normal'
+    try {
+      const raw = window.localStorage.getItem(key)
+      if (raw && DIFFICULTY_TIERS.includes(raw)) return raw
+    } catch {
+      // Private mode / blocked storage: the default tier is used.
+    }
+    return fallback
+  }
+
+  /** Choose the difficulty tier (the choice is kept across runs). */
+  setDifficultyTier(tierId) {
+    const block = this.settings?.difficulty || {}
+    const key = block.storageKey || 'survivors:difficulty'
+    const tiers = block.tiers || {}
+    const value = tiers[tierId] ? tierId : (block.default || 'normal')
+    try {
+      window.localStorage.setItem(key, value)
+    } catch {
+      // Storage blocked: the choice only lasts this session.
+    }
+    this.overlay?._refreshDifficultyLabels?.()
+    return value
+  }
+
+  /** The name and the card text of a difficulty tier. */
+  getDifficultyTierInfo(tierId = null) {
+    const id = tierId || this.getDifficultyTier()
+    const def = this.settings?.difficulty?.tiers?.[id] || {}
+    return { id, label: def.label || tierLabel(id), desc: def.desc || '' }
+  }
+
+  /** The starter skill the player picked ('random' or a skill id). */
+  getStarterSkillSelection() {
+    const block = this.settings?.starterSkill || {}
+    const key = block.storageKey || 'survivors:starterSkill'
+    const options = Array.isArray(block.options) ? block.options : ['random']
+    const fallback = block.default || 'random'
+    try {
+      const raw = window.localStorage.getItem(key)
+      if (raw && options.includes(raw)) return raw
+    } catch {
+      // Private mode / blocked storage: the default is used.
+    }
+    return fallback
+  }
+
+  /** The choice of the starter skill and its name. */
+  getStarterSkillInfo() {
+    const selection = this.getStarterSkillSelection()
+    const label = selection === 'random' ? '随机' : starterSkillLabel(selection)
+    return { selection, label }
+  }
+
+  /** Choose the starter skill (the choice is kept across runs). */
+  setStarterSkillSelection(value) {
+    const block = this.settings?.starterSkill || {}
+    const key = block.storageKey || 'survivors:starterSkill'
+    const options = Array.isArray(block.options) ? block.options : ['random']
+    const chosen = options.includes(value) ? value : (block.default || 'random')
+    try {
+      window.localStorage.setItem(key, chosen)
+    } catch {
+      // Storage blocked: the choice only lasts this session.
+    }
+    this.overlay?._refreshStarterSkillLabels?.()
+    return chosen
   }
 
   /** Title -> combat. */
@@ -189,6 +277,8 @@ export default class GameManager extends Node {
       deathCause: this.player?.lastDamageSource || '',
       berserkCount: this.director?.bossState?.()?.berserkCount ?? 0,
       qualityTier: this.quality?.runtimeState?.()?.tier ?? '',
+      difficultyLabel: this.scaling?.label || tierLabel(this.getDifficultyTier()),
+      starterSkillLabel: starterSkillLabel(this.starterSkillResolved),
       modeLabel: this._orientationMode === 'portraitDegraded' ? '竖屏降级模式' : '',
       skills: this.build?.skills || {},
       passives: this.build?.passives || {},
@@ -264,6 +354,17 @@ export default class GameManager extends Node {
       deviceOrientationSupported: !!overlay.orientationSupported,
       fullscreenSupported: !!overlay.fullscreenSupported,
 
+      difficulty: {
+        tier: this.scaling?.tier || this.getDifficultyTier(),
+        label: this.scaling?.label || tierLabel(this.getDifficultyTier()),
+        scaling: this.scaling || null,
+      },
+      starterSkill: {
+        selection: this.starterSkillSelection || this.getStarterSkillSelection(),
+        resolved: this.starterSkillResolved || '',
+        label: starterSkillLabel(this.starterSkillResolved),
+      },
+
       qualityTier: quality.tier,
       qualityEffectiveTier: quality.effectiveTier,
       qualityLocked: quality.locked,
@@ -333,6 +434,14 @@ export default class GameManager extends Node {
         phaseCap: director.phaseCap ?? 0,
         enemyCount: director.enemyCount ?? 0,
         minionCount: director.minionCount ?? 0,
+        ordinaryCount: director.ordinaryCount ?? 0,
+        summonedCount: director.summonedCount ?? 0,
+        minionCap: director.minionCap ?? 0,
+        bossOrdinaryCap: director.bossOrdinaryCap ?? 0,
+        difficultyCap: director.difficultyCap ?? 0,
+        difficultyTier: director.difficultyTier ?? 'normal',
+        fodderShare: director.fodderShare ?? 0,
+        bossDropsBlocked: !!director.bossDropsBlocked,
         spawnedTotal: director.spawnedTotal ?? 0,
         spawnFallbackCount: director.spawnFallbackCount ?? 0,
         enemyTypes: director.enemyTypes ?? [],
@@ -402,6 +511,14 @@ export default class GameManager extends Node {
     // seed replays exactly, and two runs in a row are never the same fight.
     this.run.seed = this._seedForRun()
     seedRandom(this.run.seed)
+    // The scaling of this run is calculated once, right here, and handed to
+    // the nodes that need it. The gameplay path never multiplies a number
+    // again, so the on-screen caps cannot drift.
+    this.scaling = resolveScaling(this.settings, this.directorCfg, this.getDifficultyTier())
+    this.starterSkillSelection = this.getStarterSkillSelection()
+    // The "random" starter skill is drawn from the run seed, so the same
+    // seed always opens with the same skill.
+    this.starterSkillResolved = resolveStarterSkill(this.settings, this.starterSkillSelection, random)
     this.run.elapsedSeconds = 0
     this.run.remainingSeconds = this.run.totalSeconds
     this.run.kills = 0
@@ -412,8 +529,11 @@ export default class GameManager extends Node {
     this.run.phase = 'campaign'
     this.run.bossElapsedSeconds = 0
     this.run.result = ''
-    this.build?.reset?.()
+    this.build?.reset?.(this.starterSkillResolved)
     this.progression?.reset?.()
+    this.progression?.setScaling?.(this.scaling)
+    this.player?.setScaling?.(this.scaling)
+    this.director?.setScaling?.(this.scaling)
     this.skillSystem?.reset?.()
     const spawn = this.arenaCfg.spawn
     this.player.resetTo(spawn.x, spawn.y)

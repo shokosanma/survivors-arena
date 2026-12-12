@@ -1,6 +1,10 @@
 import { Node } from '../engine/Node.js'
 import { loadJson } from './ConfigStore.js'
 import { detectPlatform } from './platform.js'
+import { FODDER_TYPES } from './difficulty.js'
+
+/** The four low threat fillers (they never announce themselves). */
+const FODDER_TYPE_SET = new Set(FODDER_TYPES)
 
 /** Deterministic PRNG (mulberry32): the same seed always replays the same run. */
 function mulberry32(seed) {
@@ -52,6 +56,25 @@ export default class WaveDirector extends Node {
     this._pending = []
     this._random = mulberry32(this.cfg.seed ?? 1)
 
+    // === difficulty ===
+    // The scaling of the run is computed once (by the game manager) and
+    // injected here; the gameplay path never multiplies a number again.
+    this.scaling = null
+    this.difficultyTier = 'normal'
+    this.fodderShare = 0
+    this.difficultyCap = 0
+    this.minionCap = 0
+    this.bossOrdinaryCap = 0
+    // During the boss phase nothing drops any experience any more. The
+    // clearing at the boss' arrival happens before this flag is raised, so
+    // the cleared monsters still settle their experience.
+    this.bossDropsBlocked = false
+    // The summoned minions of the boss: they have their own budget and do
+    // not occupy a slot in the ordinary on-screen cap.
+    this._summoned = []
+    this._suppressSplit = false
+    this._orbHomingFrames = 0
+
     // Extension point: the upgrade/loot round assigns a drop handler here.
     this.onEnemyDeath = null
 
@@ -63,6 +86,7 @@ export default class WaveDirector extends Node {
       const enemy = data?.enemy || data?.source
       if (!enemy) return
       this.enemies = this.enemies.filter((e) => e !== enemy)
+      this._summoned = this._summoned.filter((e) => e !== enemy)
       // Keep the last despawn for diagnostics (an exploded bladder leaves the
       // field without dying, so its flags are only readable here).
       this.lastDespawn = {
@@ -93,6 +117,31 @@ export default class WaveDirector extends Node {
 
   // === public API ===
 
+  /**
+   * Take the scaling of this run.
+   *
+   * The game manager computes it once, when the run starts; the director only
+   * reads the numbers it needs (the spawn rate, the caps, the fodder share).
+   */
+  setScaling(scaling) {
+    this.scaling = scaling || null
+    this.difficultyTier = scaling?.tier || 'normal'
+    this.fodderShare = Number(scaling?.fodderShare) || 0
+    this._refreshCaps()
+    return this.scaling
+  }
+
+  /**
+   * Is there room for `count` more summoned minions?
+   *
+   * The boss asks before it plays the ground crack telegraph, so the warning
+   * and the actual summon can never disagree.
+   */
+  canSummon(count = 1) {
+    const need = Number(count) || 1
+    return this.summonedCount + need <= this.minionCap
+  }
+
   /** Begin a run: reset the clock, the counters and the field. */
   start() {
     this._clearEnemies()
@@ -115,6 +164,10 @@ export default class WaveDirector extends Node {
     this._pendingBoss = false
     this._pending = []
     this._random = mulberry32(this.cfg.seed ?? 1)
+    this.bossDropsBlocked = false
+    this._summoned = []
+    this._suppressSplit = false
+    this._orbHomingFrames = 0
     this.active = true
     this._applyPhase()
   }
@@ -126,16 +179,40 @@ export default class WaveDirector extends Node {
     this._clearEnemies()
   }
 
-  /** Effective on-screen cap: min(phase cap, platform cap). */
+  /**
+   * Effective on-screen cap.
+   *
+   * Three budgets meet here: the cap of the phase, the platform budget and
+   * the difficulty budget. The boss phase has its own (lower) difficulty
+   * budget for the ordinary monsters.
+   */
   get effectiveCap() {
     const row = this.timeline[this.phaseIndex]
-    const phaseCap = row?.cap ?? 0
-    return Math.max(0, Math.min(phaseCap, this.platformCap))
+    const phaseCap = this._platformValue(row?.cap)
+    const difficultyCap = row?.boss
+      ? (this.scaling?.bossOrdinaryCap?.[this.platform] ?? 0)
+      : (this.scaling?.enemyCap?.[this.platform] ?? 0)
+    const values = [phaseCap, this.platformCap]
+    if (difficultyCap > 0) values.push(difficultyCap)
+    return Math.max(0, Math.min(...values))
   }
 
   /** Live minions (the boss is counted separately). */
   get minionCount() {
     return this.enemies.length
+  }
+
+  /**
+   * The ordinary monsters on the field. The summoned minions of the boss have
+   * their own budget, so they never occupy a slot here.
+   */
+  get ordinaryCount() {
+    return Math.max(0, this.enemies.length - this._summoned.length)
+  }
+
+  /** The live summoned minions of the boss. */
+  get summonedCount() {
+    return this._summoned.length
   }
 
   /** Every live enemy-tagged node, the boss included. */
@@ -162,7 +239,14 @@ export default class WaveDirector extends Node {
     if (manager && manager.getSceneState?.() !== 'combat') return null
     const player = this.sceneTree?.nodes?.get('player')
     if (!player || player.state === 'DEAD') return null
-    if (this.enemies.length >= this.effectiveCap) return null
+    // Two budgets: the summoned minions of the boss have their own cap and do
+    // not occupy a slot in the ordinary on-screen cap. A refused spawn is
+    // never queued.
+    if (kind === 'summon') {
+      if (this.summonedCount >= this.minionCap) return null
+    } else if (this.ordinaryCount >= this.effectiveCap) {
+      return null
+    }
     const tx = Number(x)
     const ty = Number(y)
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return null
@@ -172,7 +256,10 @@ export default class WaveDirector extends Node {
     promise.then((node) => {
       if (!node) return
       if (kind === 'split') this.splitCount += 1
-      else this.summonCount += 1
+      else {
+        this.summonCount += 1
+        this._summoned.push(node)
+      }
     })
     return promise
   }
@@ -259,11 +346,19 @@ export default class WaveDirector extends Node {
       phaseName: row?.name || '',
       phase: this.phase,
       spawnRate: row?.spawnRate ?? 0,
-      effectiveSpawnRate: (row?.spawnRate ?? 0) * (this.spawnRateScale ?? 1),
+      effectiveSpawnRate: (row?.spawnRate ?? 0) * (this.spawnRateScale ?? 1) * (this.scaling?.spawnRateScale ?? 1),
       cap: this.effectiveCap,
-      phaseCap: row?.cap ?? 0,
+      phaseCap: this._platformValue(row?.cap),
       enemyCount: this.enemyCount,
       minionCount: this.minionCount,
+      ordinaryCount: this.ordinaryCount,
+      summonedCount: this.summonedCount,
+      minionCap: this.minionCap,
+      bossOrdinaryCap: this.bossOrdinaryCap,
+      difficultyCap: this.difficultyCap,
+      difficultyTier: this.difficultyTier,
+      fodderShare: this.fodderShare,
+      bossDropsBlocked: !!this.bossDropsBlocked,
       spawnedTotal: this.spawnedTotal,
       spawnFallbackCount: this.spawnFallbackCount,
       splitCount: this.splitCount,
@@ -277,6 +372,7 @@ export default class WaveDirector extends Node {
       platform: this.platform,
       platformCap: this.platformCap,
       spawnRateScale: this.spawnRateScale ?? 1,
+      difficultySpawnRateScale: this.scaling?.spawnRateScale ?? 1,
       elapsedSeconds: this.elapsed,
     }
   }
@@ -403,6 +499,39 @@ export default class WaveDirector extends Node {
     const caps = this.cfg.platformCap || {}
     this.platformCap = caps[this.platform] ?? caps.desktop ?? 90
     this.spawnRateScale = this._spawnRateScaleFor(this.platform)
+    this._refreshCaps()
+  }
+
+  /** A per-platform table (the boss caps are one, the phase caps are one). */
+  _platformValue(value) {
+    if (value && typeof value === 'object') {
+      return Number(value[this.platform] ?? value.desktop ?? 0) || 0
+    }
+    return Number(value) || 0
+  }
+
+  /**
+   * The difficulty budgets of this platform.
+   *
+   * The difficulty value and the platform budget meet here and the smaller
+   * one wins; the boss phase keeps its own (lower) budget for the ordinary
+   * monsters and its own budget for the summoned minions.
+   */
+  _refreshCaps() {
+    const platform = this.platform || 'desktop'
+    this.difficultyCap = Number(this.scaling?.enemyCap?.[platform]) || 0
+
+    const configuredMinion = this._platformValue(this.cfg.boss?.minionCap)
+    const difficultyMinion = Number(this.scaling?.bossMinionCap?.[platform]) || 0
+    const minionValues = [configuredMinion]
+    if (difficultyMinion > 0) minionValues.push(difficultyMinion)
+    this.minionCap = Math.max(0, Math.min(...minionValues))
+
+    const configuredOrdinary = this._platformValue(this.cfg.boss?.ordinaryCap)
+    const difficultyOrdinary = Number(this.scaling?.bossOrdinaryCap?.[platform]) || 0
+    const ordinaryValues = [configuredOrdinary, this.platformCap]
+    if (difficultyOrdinary > 0) ordinaryValues.push(difficultyOrdinary)
+    this.bossOrdinaryCap = Math.max(0, Math.min(...ordinaryValues))
   }
 
   /**
@@ -447,6 +576,9 @@ export default class WaveDirector extends Node {
   /** Announce every newly introduced monster kind exactly once. */
   _announceTypes(row) {
     for (const type of row.types || []) {
+      // The fillers never announce themselves and never count into the
+      // learning beat of a new monster.
+      if (FODDER_TYPE_SET.has(type)) continue
       if (this.announcedTypes.includes(type)) continue
       this.announcedTypes.push(type)
       this.emit('new_enemy_announced', { type })
@@ -454,9 +586,14 @@ export default class WaveDirector extends Node {
   }
 
   _spawnInitial(row) {
-    const count = row.initialCount || 0
+    // The explicit first wave wins: the opening of a run is written down,
+    // never rolled.
+    const explicit = Array.isArray(row.initialSpawn) ? row.initialSpawn : null
+    const types = explicit && explicit.length
+      ? explicit
+      : (row.types && row.types.length ? row.types : ['charger'])
+    const count = explicit && explicit.length ? explicit.length : (row.initialCount || 0)
     if (count <= 0) return
-    const types = row.types && row.types.length ? row.types : ['charger']
     for (let i = 0; i < count; i++) {
       const type = types[i % types.length]
       const point = this._pickSpawnPoint()
@@ -469,20 +606,20 @@ export default class WaveDirector extends Node {
   _updateSpawning(dt) {
     const row = this.timeline[this.phaseIndex]
     if (!row) return
-    const rate = (row.spawnRate || 0) * this.spawnRateScale
+    const rate = (row.spawnRate || 0) * this.spawnRateScale * (this.scaling?.spawnRateScale ?? 1)
     if (rate <= 0) {
       this.spawnAccumulator = 0
       return
     }
     const cap = this.effectiveCap
-    if (this.minionCount >= cap) {
+    if (this.ordinaryCount >= cap) {
       // At the cap the director stops generating; it never queues a backlog.
       this.spawnAccumulator = 0
       return
     }
     this.spawnAccumulator += dt * rate
     let guard = 0
-    while (this.spawnAccumulator >= 1 && this.minionCount < cap && guard < 8) {
+    while (this.spawnAccumulator >= 1 && this.ordinaryCount < cap && guard < 8) {
       this.spawnAccumulator -= 1
       guard += 1
       const type = this._pickType(row.types || [])
@@ -491,13 +628,49 @@ export default class WaveDirector extends Node {
       this._pending.push(this._instantiateEnemy(type, point.x, point.y))
       this._recordSpawn(point, type)
     }
-    if (this.minionCount >= cap) this.spawnAccumulator = 0
+    if (this.ordinaryCount >= cap) this.spawnAccumulator = 0
   }
 
+  /**
+   * Pick the kind of the next ordinary monster.
+   *
+   * The low threat fillers take a fixed share of the ordinary spawns (the
+   * share depends on the difficulty); inside the fillers the kind follows
+   * the weight table (the weaker ones appear more often).
+   */
   _pickType(types) {
     if (!types || types.length === 0) return 'charger'
-    const index = Math.floor(this._random() * types.length)
-    return types[Math.min(index, types.length - 1)]
+    const fodder = types.filter((type) => FODDER_TYPE_SET.has(type))
+    const others = types.filter((type) => !FODDER_TYPE_SET.has(type))
+    const bossPhase = !!this.timeline[this.phaseIndex]?.boss
+    // The boss phase has its own share: the dust wisp and the shard take a
+    // quarter of the ordinary monsters each (half in total).
+    const quota = bossPhase ? 0.5 : this.fodderShare
+    if (fodder.length > 0 && this._random() < quota) {
+      return this._pickFodderType(fodder, bossPhase)
+    }
+    const source = others.length > 0 ? others : fodder
+    const index = Math.floor(this._random() * source.length)
+    return source[Math.min(index, source.length - 1)]
+  }
+
+  /** One filler, drawn from the weight table (or evenly in the boss phase). */
+  _pickFodderType(fodder, bossPhase) {
+    if (bossPhase) {
+      const pair = fodder.filter((type) => type === 'dust_wisp' || type === 'shard')
+      const list = pair.length > 0 ? pair : fodder
+      const index = Math.floor(this._random() * list.length)
+      return list[Math.min(index, list.length - 1)]
+    }
+    const weights = this.cfg.fodderWeights || {}
+    const total = fodder.reduce((sum, type) => sum + (weights[type] ?? 0), 0)
+    if (!(total > 0)) return fodder[0]
+    let roll = this._random() * total
+    for (const type of fodder) {
+      roll -= weights[type] ?? 0
+      if (roll <= 0) return type
+    }
+    return fodder[fodder.length - 1]
   }
 
   /**
@@ -607,7 +780,13 @@ export default class WaveDirector extends Node {
   }
 
   _instantiateEnemy(type, x, y) {
-    const promise = this.instantiate('entities/enemy.node.json', { x, y, type })
+    const promise = this.instantiate('entities/enemy.node.json', {
+      x,
+      y,
+      type,
+      hpScale: this.scaling?.enemyHpScale ?? 1,
+      dmgScale: this.scaling?.enemyDamageScale ?? 1,
+    })
       .then((node) => {
         // instantiateNode() does not guarantee registration on every engine
         // build, so register explicitly: findByTag('enemy') must see runtime
@@ -626,6 +805,12 @@ export default class WaveDirector extends Node {
   _updateBoss(dt) {
     if (this.phase !== 'boss') return
     this.bossElapsed += dt
+    // The orbs of the boss arrival keep flying to the player for a moment:
+    // the ones of the cleared monsters are created a tick later.
+    if (this._orbHomingFrames > 0) {
+      this._orbHomingFrames -= 1
+      this._flyOrbsToPlayer()
+    }
     if (this._pendingBoss && !this._isOverlayBlocking()) {
       this._pendingBoss = false
       this._spawnBoss()
@@ -651,13 +836,31 @@ export default class WaveDirector extends Node {
       this._pendingBoss = true
       return
     }
-    const promise = this.instantiate('entities/boss.node.json', { x: point.x, y: point.y })
+    const promise = this.instantiate('entities/boss.node.json', {
+      x: point.x,
+      y: point.y,
+      hpScale: this.scaling?.bossHpScale ?? 1,
+      berserkIntervalSeconds: this.scaling?.berserkIntervalSeconds ?? null,
+      minionCap: this.minionCap,
+    })
       .then((node) => {
         this.sceneTree.register(node)
         this.bossNode = node
         // The audio layer switches to the boss track on this event.
         this.emit('boss_spawned', { boss: node })
-        this._trimMinions(this.cfg.boss?.maxResidual ?? 10)
+        // The boss clears the field. The cleared monsters died in the
+        // campaign phase, so they still settle their experience.
+        this._trimMinions(this.cfg.boss?.maxResidual ?? 3, { settle: true })
+        // From now on the boss phase runs: nothing drops any experience.
+        this.bossDropsBlocked = true
+        // The orbs that are still on the field fly to the player, so the
+        // last supply of the quiet phase is never lost. The orbs of the
+        // cleared monsters appear a moment later, so the call repeats for a
+        // short while.
+        if (this.cfg.boss?.orbFlyToPlayerOnArrival) {
+          this._flyOrbsToPlayer()
+          this._orbHomingFrames = 30
+        }
         return node
       })
       .catch((err) => {
@@ -668,12 +871,17 @@ export default class WaveDirector extends Node {
   }
 
   /**
-   * Remove excess minions without death drops (quiet phase and boss arrival).
+   * Remove excess minions (quiet phase and boss arrival).
+   *
+   * With `settle` the removed monsters go through the normal death pipeline:
+   * they leave the roster, their experience is settled and their children do
+   * not spawn (the field has to end up with at most `limit` monsters).
    * @param {number} limit maximum number of minions to keep
+   * @param {{settle?: boolean}} [opts]
    */
-  _trimMinions(limit) {
+  _trimMinions(limit, opts = {}) {
     const max = Math.max(0, limit)
-    if (this.enemies.length <= max) return
+    if (this.enemies.length <= max) return 0
     const player = this._playerState()
     const distance = (enemy) => {
       const obj = enemy.getPhysicsObject?.()
@@ -681,13 +889,36 @@ export default class WaveDirector extends Node {
     }
     const sorted = [...this.enemies].sort((a, b) => distance(a) - distance(b))
     const removed = sorted.slice(max)
-    for (const enemy of removed) {
-      this.enemies = this.enemies.filter((e) => e !== enemy)
-      try {
-        enemy.removeSelf?.()
-      } catch {
-        // The node may already be gone; trimming is best effort.
+    const settle = !!opts.settle
+    if (settle) this._suppressSplit = true
+    try {
+      for (const enemy of removed) {
+        this.enemies = this.enemies.filter((e) => e !== enemy)
+        this._summoned = this._summoned.filter((e) => e !== enemy)
+        if (settle) {
+          try {
+            enemy.defeat?.()
+          } catch {
+            // The node may already be gone; trimming is best effort.
+          }
+          continue
+        }
+        try {
+          enemy.removeSelf?.()
+        } catch {
+          // The node may already be gone; trimming is best effort.
+        }
       }
+    } finally {
+      this._suppressSplit = false
+    }
+    return removed.length
+  }
+
+  /** Every orb on the field flies to the player (the boss arrival). */
+  _flyOrbsToPlayer() {
+    for (const orb of this.sceneTree?.findByTag?.('xp_orb') || []) {
+      orb?.forceHoming?.()
     }
   }
 
@@ -700,6 +931,7 @@ export default class WaveDirector extends Node {
       }
     }
     this.enemies = []
+    this._summoned = []
     for (const projectile of [...this.projectiles]) {
       try {
         projectile.removeSelf?.()
@@ -755,6 +987,9 @@ export default class WaveDirector extends Node {
       bossElapsedSeconds: this.bossElapsed,
       berserkStacks: boss ? boss.berserkStacks : 0,
       berserkCount: boss ? boss.berserkCount : 0,
+      berserkPhaseFloor: boss ? boss.berserkPhaseFloor : 0,
+      summonRefusedCount: boss ? boss.summonRefusedCount : 0,
+      summonQuota: boss ? boss.summonQuota : this.minionCap,
       nextBerserkIn: boss
         ? boss.nextBerserkIn
         : this.cfg.berserk?.intervals?.[0] ?? 60,
@@ -765,6 +1000,7 @@ export default class WaveDirector extends Node {
     const enemy = data?.enemy || data?.source
     if (!enemy) return
     this.enemies = this.enemies.filter((e) => e !== enemy)
+    this._summoned = this._summoned.filter((e) => e !== enemy)
     try {
       this.onEnemyDeath?.(enemy)
     } catch (err) {
@@ -785,9 +1021,12 @@ export default class WaveDirector extends Node {
    * has no room for the whole brood, no child appears at all (Edge 4).
    */
   _splitFrom(enemy) {
+    // While the field is cleared at the boss' arrival no child may appear:
+    // the field has to end up with at most the residual limit.
+    if (this._suppressSplit) return
     const plan = enemy.splitPlan?.()
     if (!plan || !(plan.count > 0)) return
-    const room = this.effectiveCap - this.enemies.length
+    const room = this.effectiveCap - this.ordinaryCount
     if (room < plan.count) return
     const obj = enemy.getPhysicsObject?.()
     const x = obj?.x ?? 0

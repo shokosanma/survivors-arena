@@ -41,7 +41,9 @@ export default class BuildState extends Node {
 
     this.skills = {}
     for (const def of SKILL_DEFS) this.skills[def.id] = 0
-    this.skills.returning_blades = 1
+    // The starter skill is injected by the game manager when the run starts;
+    // the build state itself never decides which skill the player gets.
+    this.starterSkill = null
 
     this.passives = {}
     for (const def of PASSIVE_DEFS) this.passives[def.id] = 0
@@ -223,17 +225,31 @@ export default class BuildState extends Node {
     return true
   }
 
-  /** Reset the whole build back to the run start state. */
-  reset() {
+  /**
+   * Reset the whole build back to the run start state.
+   *
+   * The starter skill enters the build at Lv1 and does not cost an upgrade:
+   * the player still gets the same number of three-card choices, the skill
+   * simply starts one level ahead (PRD "初始技能").
+   * @param {string} [starterSkillId] the skill the player starts with
+   */
+  reset(starterSkillId = null) {
     for (const def of SKILL_DEFS) this.skills[def.id] = 0
-    this.skills.returning_blades = 1
     for (const def of PASSIVE_DEFS) this.passives[def.id] = 0
+    const id = String(starterSkillId || '')
+    if (id && id in this.skills) {
+      this.skills[id] = 1
+      this.starterSkill = id
+    } else {
+      this.starterSkill = null
+    }
     this.recompute()
   }
 
   runtimeState() {
     return {
       skills: { ...this.skills },
+      starterSkill: this.starterSkill,
       passives: { ...this.passives },
       cooldownMultiplier: this.cooldownMultiplier,
       critChance: this.critChance,

@@ -24,6 +24,9 @@ export default class Player extends Node {
     this._moveSpeed = this.cfg.moveSpeed
     this.lastDamageSource = ''
     this._regenTimer = 0
+    // The difficulty scales the damage the player takes, never the damage the
+    // player deals (the build's damage pipeline is untouched).
+    this.damageScale = 1
 
     this.visual.setDepth(30)
     // The animator owns the animation state; "alive" tells it that a new
@@ -66,6 +69,19 @@ export default class Player extends Node {
   }
 
   /**
+   * Take the scaling of this run.
+   *
+   * Only the damage that lands on the player is scaled; the player's own
+   * output (skill damage, passive bonuses, pickup radius) never changes.
+   * @param {object} scaling the frozen scaling of the run
+   */
+  setScaling(scaling) {
+    const value = Number(scaling?.playerDamageScale)
+    this.damageScale = Number.isFinite(value) && value > 0 ? value : 1
+    return this.damageScale
+  }
+
+  /**
    * Apply damage. Returns true when the hit landed.
    * @param {number} amount
    * @param {number} [dirX] knockback direction (world vector)
@@ -77,7 +93,8 @@ export default class Player extends Node {
     if (this.state === DEAD) return false
     if (this.invulnerable) return false
 
-    const dmg = Number(amount)
+    // Only the damage that lands on the player is scaled by the difficulty.
+    const dmg = Number(amount) * (this.damageScale || 1)
     if (!Number.isFinite(dmg) || dmg <= 0) return false
     if (source) this.lastDamageSource = String(source)
     this.hp = Math.max(0, this.hp - dmg)

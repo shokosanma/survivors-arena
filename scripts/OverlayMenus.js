@@ -1,4 +1,5 @@
 import GameOverlayModule from '../modules/GameOverlayModule.js'
+import { DIFFICULTY_TIERS, STARTER_SKILL_IDS, STARTER_SKILL_LABELS } from './difficulty.js'
 
 const QUALITY_TIERS = [
   { id: 'auto', label: '自动' },
@@ -20,10 +21,15 @@ export default class OverlayMenus extends GameOverlayModule {
     this._menus = new Map()
     this._qualityPanels = new Map()
     this._qualityButtons = new Map()
+    this._difficultyPanels = new Map()
+    this._difficultyButtons = new Map()
+    this._starterPanels = new Map()
+    this._starterButtons = new Map()
     this._muteButtons = new Map()
     this._deviceButtons = new Map()
     this._resultStats = null
     this._orientationLock = 'landscape'
+    this._pauseInfoBox = null
 
     for (const [id, entry] of this._menuDivs) {
       this._menus.set(id, entry.config)
@@ -31,6 +37,9 @@ export default class OverlayMenus extends GameOverlayModule {
     this._prepareMenus()
     this._refreshDeviceButtons()
     this._refreshQualityLabels()
+    this._refreshDifficultyLabels()
+    this._refreshStarterSkillLabels()
+    this._refreshPauseInfo()
     this._refreshMuteLabels()
     this._applyOverlayScale()
 
@@ -68,6 +77,8 @@ export default class OverlayMenus extends GameOverlayModule {
     if (stats.pickups !== undefined) rows.push(['拾取数', String(stats.pickups)])
     if (stats.berserkCount) rows.push(['狂暴次数', String(stats.berserkCount)])
     if (stats.qualityTier) rows.push(['画质档位', String(stats.qualityTier)])
+    if (stats.difficultyLabel) rows.push(['难度档位', String(stats.difficultyLabel)])
+    if (stats.starterSkillLabel) rows.push(['初始技能', String(stats.starterSkillLabel)])
     if (stats.deathCause) rows.push(['死因', stats.deathCause])
     if (stats.modeLabel) rows.push(['模式', stats.modeLabel])
     for (const [key, value] of rows) {
@@ -133,6 +144,7 @@ export default class OverlayMenus extends GameOverlayModule {
     }
     super.showMenu(id)
     this._syncPauseState()
+    if (id === 'pause') this._refreshPauseInfo()
   }
 
   /**
@@ -229,6 +241,9 @@ export default class OverlayMenus extends GameOverlayModule {
       if (id === 'result') this._buildResultStats(panel)
       if (id === 'portrait') this._buildPortraitHint(panel)
       if (config.buttons?.some((b) => b.action === 'openQuality')) this._buildQualityPanel(id, panel)
+      if (config.buttons?.some((b) => b.action === 'openDifficulty')) this._buildDifficultyPanel(id, panel)
+      if (config.buttons?.some((b) => b.action === 'openStarterSkill')) this._buildStarterSkillPanel(id, panel)
+      if (id === 'pause') this._buildPauseInfo(panel)
       this._decorateDeviceButtons(id, panel)
     }
   }
@@ -400,6 +415,170 @@ export default class OverlayMenus extends GameOverlayModule {
     this._qualityPanels.set(menuId, box)
   }
 
+  /**
+   * The difficulty panel of the title screen.
+   *
+   * The three tiers are the buttons themselves (the same interaction as the
+   * quality panel); the card text of the selected tier sits under them.
+   */
+  _buildDifficultyPanel(menuId, panel) {
+    const box = document.createElement('div')
+    box.className = 'vg-difficulty-panel'
+    box.style.display = 'none'
+
+    const head = document.createElement('div')
+    head.className = 'vg-quality-head'
+    const label = document.createElement('span')
+    label.textContent = '难度档位'
+    label.style.fontSize = '10px'
+    label.style.color = '#c9b58c'
+    head.appendChild(label)
+    head.style.display = 'flex'
+    head.style.alignItems = 'center'
+    head.style.justifyContent = 'center'
+    head.style.gap = '8px'
+    head.style.marginBottom = '8px'
+    box.appendChild(head)
+
+    const manager = this.sceneTree?.nodes?.get('game_manager')
+    for (const tier of DIFFICULTY_TIERS) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = manager?.getDifficultyTierInfo?.(tier)?.label || tier
+      button.dataset.action = `difficulty:${tier}`
+      button.dataset.difficultyTier = tier
+      this._styleButton(button)
+      this._difficultyButtons.set(`${menuId}:${tier}`, button)
+      box.appendChild(button)
+    }
+
+    const desc = document.createElement('div')
+    desc.className = 'vg-sub-desc'
+    desc.style.cssText = 'font-size:9px;line-height:1.8;color:#c9b58c;text-align:center;margin-bottom:8px;'
+    box.appendChild(desc)
+
+    const back = document.createElement('button')
+    back.type = 'button'
+    back.textContent = '返回'
+    back.dataset.action = 'closeDifficulty'
+    this._styleButton(back)
+    box.appendChild(back)
+
+    panel.appendChild(box)
+    this._difficultyPanels.set(menuId, box)
+  }
+
+  /**
+   * The starter skill panel of the title screen.
+   *
+   * The six active skills plus the "random" option; every option carries
+   * its pixel icon when the asset is there.
+   */
+  _buildStarterSkillPanel(menuId, panel) {
+    const box = document.createElement('div')
+    box.className = 'vg-starter-panel'
+    box.style.display = 'none'
+
+    const head = document.createElement('div')
+    head.className = 'vg-quality-head'
+    const label = document.createElement('span')
+    label.textContent = '初始技能'
+    label.style.fontSize = '10px'
+    label.style.color = '#c9b58c'
+    head.appendChild(label)
+    head.style.display = 'flex'
+    head.style.alignItems = 'center'
+    head.style.justifyContent = 'center'
+    head.style.gap = '8px'
+    head.style.marginBottom = '8px'
+    box.appendChild(head)
+
+    const options = ['random', ...STARTER_SKILL_IDS]
+    for (const id of options) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = id === 'random' ? '随机' : (STARTER_SKILL_LABELS[id] || id)
+      button.dataset.action = `starterSkill:${id}`
+      button.dataset.starterSkill = id
+      if (id !== 'random') this._appendIcon(button, `ui_icon_${id}`)
+      this._styleButton(button)
+      this._starterButtons.set(`${menuId}:${id}`, button)
+      box.appendChild(button)
+    }
+
+    const back = document.createElement('button')
+    back.type = 'button'
+    back.textContent = '返回'
+    back.dataset.action = 'closeStarterSkill'
+    this._styleButton(back)
+    box.appendChild(back)
+
+    panel.appendChild(box)
+    this._starterPanels.set(menuId, box)
+  }
+
+  /** Put the pixel icon of an asset in front of a button (when it exists). */
+  _appendIcon(button, key) {
+    let url = null
+    try {
+      url = this.sceneTree.ui.assetUrl(key)
+    } catch {
+      url = null
+    }
+    if (!url) return
+    const img = document.createElement('img')
+    img.alt = ''
+    img.src = url
+    img.style.width = '20px'
+    img.style.height = '20px'
+    img.style.imageRendering = 'pixelated'
+    img.style.marginRight = '8px'
+    img.style.verticalAlign = 'middle'
+    button.insertBefore(img, button.firstChild)
+  }
+
+  /**
+   * The read-only information of the pause menu.
+   *
+   * The difficulty and the starter skill may only be changed on the title
+   * screen, so the pause menu only tells the player what this run uses.
+   */
+  _buildPauseInfo(panel) {
+    const box = document.createElement('div')
+    box.className = 'vg-pause-info'
+    box.style.cssText = 'width:100%;margin-top:6px;text-align:center;font-size:10px;line-height:1.8;color:#c9b58c;'
+    panel.appendChild(box)
+    this._pauseInfoBox = box
+  }
+
+  _refreshPauseInfo() {
+    const box = this._pauseInfoBox
+    if (!box) return
+    const manager = this.sceneTree?.nodes?.get('game_manager')
+    const difficulty = manager?.scaling?.label
+      || manager?.getDifficultyTierInfo?.()?.label
+      || '拾荒'
+    const starter = manager?.starterSkillResolved
+      ? STARTER_SKILL_LABELS[manager.starterSkillResolved] || manager.starterSkillResolved
+      : (manager?.getStarterSkillInfo?.()?.label || '随机')
+    box.innerHTML = ''
+    const row = (key, value) => {
+      const line = document.createElement('div')
+      line.className = 'vg-stat-row'
+      const k = document.createElement('span')
+      k.className = 'vg-stat-key'
+      k.textContent = key
+      const v = document.createElement('span')
+      v.className = 'vg-stat-value'
+      v.textContent = value
+      line.appendChild(k)
+      line.appendChild(v)
+      box.appendChild(line)
+    }
+    row('本局难度', difficulty)
+    row('初始技能', starter)
+  }
+
   _setQualityPanelOpen(menuId, open) {
     const box = this._qualityPanels.get(menuId)
     if (!box) return
@@ -420,6 +599,73 @@ export default class OverlayMenus extends GameOverlayModule {
       for (const button of box.querySelectorAll('button[data-quality-tier]')) {
         button.style.background = button.dataset.qualityTier === tier ? '#6b5334' : '#4a3826'
         button.style.borderColor = button.dataset.qualityTier === tier ? '#efe0bd' : '#8a6c46'
+      }
+    }
+  }
+
+  /** Open or close the difficulty panel of a menu. */
+  _setDifficultyPanelOpen(menuId, open) {
+    this._setSubPanelOpen(menuId, 'difficulty', open)
+  }
+
+  /** Open or close the starter skill panel of a menu. */
+  _setStarterSkillPanelOpen(menuId, open) {
+    this._setSubPanelOpen(menuId, 'starter', open)
+  }
+
+  /**
+   * Only one sub panel is open at a time: opening one closes the others and
+   * hides the button list of the menu behind it.
+   */
+  _setSubPanelOpen(menuId, kind, open) {
+    const box = kind === 'difficulty'
+      ? this._difficultyPanels.get(menuId)
+      : this._starterPanels.get(menuId)
+    if (!box) return
+    const list = box.parentElement?.querySelector('.vg-menu-list')
+    if (open) {
+      for (const [otherKey, other] of this._difficultyPanels) {
+        if (otherKey !== menuId) other.style.display = 'none'
+      }
+      for (const [otherKey, other] of this._starterPanels) {
+        if (otherKey !== menuId) other.style.display = 'none'
+      }
+    }
+    box.style.display = open ? 'flex' : 'none'
+    if (list) list.style.display = open ? 'none' : 'flex'
+    if (open) box.style.flexDirection = 'column'
+  }
+
+  /** The difficulty button shows the tier of the next run. */
+  _refreshDifficultyLabels() {
+    const manager = this.sceneTree?.nodes?.get('game_manager')
+    const info = manager?.getDifficultyTierInfo?.() || { id: 'normal', label: '拾荒', desc: '' }
+    for (const box of this._difficultyPanels.values()) {
+      const entry = box.parentElement?.querySelector('button[data-action="openDifficulty"]')
+      if (entry) entry.textContent = `难度档位 · ${info.label}`
+      for (const button of box.querySelectorAll('button[data-difficulty-tier]')) {
+        const active = button.dataset.difficultyTier === info.id
+        button.style.background = active ? '#6b5334' : '#4a3826'
+        button.style.borderColor = active ? '#efe0bd' : '#8a6c46'
+        const tier = button.dataset.difficultyTier
+        button.textContent = manager?.getDifficultyTierInfo?.(tier)?.label || tier
+      }
+      const desc = box.querySelector('.vg-sub-desc')
+      if (desc) desc.textContent = info.desc || ''
+    }
+  }
+
+  /** The starter skill button shows the choice of the next run. */
+  _refreshStarterSkillLabels() {
+    const manager = this.sceneTree?.nodes?.get('game_manager')
+    const info = manager?.getStarterSkillInfo?.() || { selection: 'random', label: '随机' }
+    for (const box of this._starterPanels.values()) {
+      const entry = box.parentElement?.querySelector('button[data-action="openStarterSkill"]')
+      if (entry) entry.textContent = `初始技能 · ${info.label}`
+      for (const button of box.querySelectorAll('button[data-starter-skill]')) {
+        const active = button.dataset.starterSkill === info.selection
+        button.style.background = active ? '#6b5334' : '#4a3826'
+        button.style.borderColor = active ? '#efe0bd' : '#8a6c46'
       }
     }
   }
@@ -544,6 +790,14 @@ export default class OverlayMenus extends GameOverlayModule {
         return this._setQualityPanelOpen(menuId, true)
       case 'closeQuality':
         return this._setQualityPanelOpen(menuId, false)
+      case 'openDifficulty':
+        return this._setDifficultyPanelOpen(menuId, true)
+      case 'closeDifficulty':
+        return this._setDifficultyPanelOpen(menuId, false)
+      case 'openStarterSkill':
+        return this._setStarterSkillPanelOpen(menuId, true)
+      case 'closeStarterSkill':
+        return this._setStarterSkillPanelOpen(menuId, false)
       case 'toggleMute': {
         const audio = this.sceneTree?.nodes?.get('audio_manager')
         audio?.toggleMuted?.()
@@ -557,6 +811,18 @@ export default class OverlayMenus extends GameOverlayModule {
           const tier = action.slice('quality:'.length)
           manager?.setQualityTier?.(tier)
           this._refreshQualityLabels()
+          return
+        }
+        if (typeof action === 'string' && action.startsWith('difficulty:')) {
+          const tier = action.slice('difficulty:'.length)
+          manager?.setDifficultyTier?.(tier)
+          this._refreshDifficultyLabels()
+          return
+        }
+        if (typeof action === 'string' && action.startsWith('starterSkill:')) {
+          const id = action.slice('starterSkill:'.length)
+          manager?.setStarterSkillSelection?.(id)
+          this._refreshStarterSkillLabels()
           return
         }
         return super._handleAction(menuId, action)
@@ -577,6 +843,10 @@ export default class OverlayMenus extends GameOverlayModule {
     return {
       ...base,
       qualityPanelOpen: [...this._qualityPanels.values()].some((box) => box.style.display !== 'none'),
+      difficultyPanelOpen: [...this._difficultyPanels.values()].some((box) => box.style.display !== 'none'),
+      starterSkillPanelOpen: [...this._starterPanels.values()].some((box) => box.style.display !== 'none'),
+      difficultyTier: this.sceneTree?.nodes?.get('game_manager')?.getDifficultyTier?.() || 'normal',
+      starterSkillSelection: this.sceneTree?.nodes?.get('game_manager')?.getStarterSkillSelection?.() || 'random',
       orientationLock: this._orientationLock,
       orientationSupported: this._orientationSupported(),
       fullscreenSupported: this._fullscreenSupported(),

@@ -35,7 +35,10 @@ export default class BossEnemy extends Node {
     const proto = this.cfg.enemies?.boss || {}
     const boss = this.directorCfg.boss || {}
 
-    this.maxHp = proto.hp ?? boss.hp ?? 2000
+    // The difficulty scales the health of the boss (1875 / 2500 / 3250).
+    const hpScale = Number(this.config?.hpScale)
+    const hpFactor = Number.isFinite(hpScale) && hpScale > 0 ? hpScale : 1
+    this.maxHp = (proto.hp ?? boss.hp ?? 2500) * hpFactor
     this.hp = this.maxHp
     this.baseDamage = proto.damage ?? boss.contactDamage ?? 16
     this.damage = this.baseDamage
@@ -83,9 +86,19 @@ export default class BossEnemy extends Node {
     this._fx = null
     this._entered = false
 
-    const intervals = this.directorCfg.berserk?.intervals || [60]
+    const intervals = this.directorCfg.berserk?.intervals || [45]
     this._berserkIntervals = intervals
-    this._nextBerserkAt = intervals[0] ?? 60
+    // The difficulty only changes the first interval of the time track
+    // (60 / 45 / 30 seconds); the phase track never changes.
+    const firstInterval = Number(this.config?.berserkIntervalSeconds)
+    this._berserkFirstInterval = Number.isFinite(firstInterval) && firstInterval > 0
+      ? firstInterval
+      : (intervals[0] ?? 45)
+    this._nextBerserkAt = this._berserkFirstInterval
+    this.berserkPhaseFloor = this._phaseFloor(this.phase)
+    this.summonRefusedCount = 0
+    // The budget of the summoned minions (the director owns it).
+    this.summonQuota = Number(this.config?.minionCap) || 0
 
     this.body = this.getPhysicsObject()?.body || null
     this.body?.setAllowGravity?.(false)
@@ -130,18 +143,45 @@ export default class BossEnemy extends Node {
     while (this.bossElapsedSeconds >= this._nextBerserkAt && guard < 16) {
       guard += 1
       this.berserkCount += 1
-      const maxStacks = this.directorCfg.berserk?.maxStacks ?? 3
-      this.berserkStacks = Math.min(this.berserkStacks + 1, maxStacks)
-      const seq = this._berserkIntervals
-      const idx = Math.min(this.berserkCount, seq.length - 1)
-      this._nextBerserkAt += seq[idx] ?? seq[seq.length - 1]
-      // The berserk pulse is one of the four signals the player has to
-      // read before the boss hits (GDD: body glow, screen glow, sound,
-      // counter). The audio layer plays the low rumble.
-      this.emit('boss_berserk', { stacks: this.berserkStacks })
+      this._addBerserkStack()
+      this._nextBerserkAt += this._nextBerserkInterval()
     }
     this._applyBerserkVisual()
     this._updateDamage()
+  }
+
+  /**
+   * One berserk pulse.
+   *
+   * The pulse always happens, is always counted and always sends the four
+   * signals; only the bonus stops growing when the stack limit is reached.
+   */
+  _addBerserkStack() {
+    const maxStacks = this.directorCfg.berserk?.maxStacks ?? 3
+    this.berserkStacks = Math.min(this.berserkStacks + 1, maxStacks)
+    // The berserk pulse is one of the four signals the player has to
+    // read before the boss hits (GDD: body glow, screen glow, sound,
+    // counter). The audio layer plays the low rumble.
+    this.emit('boss_berserk', { stacks: this.berserkStacks })
+    return this.berserkStacks
+  }
+
+  /** The seconds until the next pulse of the time track. */
+  _nextBerserkInterval() {
+    const maxStacks = this.directorCfg.berserk?.maxStacks ?? 3
+    if (this.berserkStacks >= maxStacks) {
+      return this.directorCfg.berserk?.intervalAfterMax ?? 30
+    }
+    if (this.berserkCount <= 0) return this._berserkFirstInterval
+    const seq = this._berserkIntervals
+    const idx = Math.min(this.berserkCount, seq.length - 1)
+    return seq[idx] ?? seq[seq.length - 1]
+  }
+
+  /** The berserk floor of a phase (the phase track never changes). */
+  _phaseFloor(phase) {
+    const track = this.directorCfg.berserk?.phaseTrack || []
+    return Number(track[Math.max(0, (phase || 1) - 1)]) || 0
   }
 
   /**
@@ -259,7 +299,10 @@ export default class BossEnemy extends Node {
       lastAttack: this.lastAttack,
       berserkStacks: this.berserkStacks,
       berserkCount: this.berserkCount,
+      berserkPhaseFloor: this.berserkPhaseFloor,
       nextBerserkIn: this.nextBerserkIn,
+      summonRefusedCount: this.summonRefusedCount,
+      summonQuota: this.summonQuota,
       bossElapsedSeconds: this.bossElapsedSeconds,
       healthSegments: this.healthSegments(),
     }
@@ -309,6 +352,9 @@ export default class BossEnemy extends Node {
     if (!storm) return false
     if (this.stormUsed) return false
     this.hp = Math.min(this.hp, this.maxHp * (storm.thresholdRatio - 0.01))
+    // The storm drops the boss below the phase line, so the phase track tops
+    // the berserk stacks up before the warning starts.
+    this._updatePhase()
     this._beginAttack('stormWarn', storm.warningSeconds)
     return true
   }
@@ -460,6 +506,14 @@ export default class BossEnemy extends Node {
         return
       }
       if (this._attackReady('summon')) {
+        const count = summon.count ?? 3
+        // The quota is checked before the telegraph: when there is no room
+        // the whole summon is refused - no warning circle, no queued summon.
+        if (!this._director()?.canSummon?.(count)) {
+          this.summonRefusedCount += 1
+          this._startCooldown('summon', summon.cooldownSeconds)
+          return
+        }
         this._startCooldown('summon', summon.cooldownSeconds)
         this._beginAttack('summonWindup', summon.telegraphSeconds)
         return
@@ -576,7 +630,15 @@ export default class BossEnemy extends Node {
     this._stop()
     if (this._onEnter()) {
       const summon = this._phaseConfig('p2').summon || {}
-      this._summonPoints = this._summonPointsFor(summon.count ?? 3, summon.spawnRadius ?? 90)
+      const count = summon.count ?? 3
+      // The quota is checked before the telegraph: when there is no room the
+      // whole summon is refused - no warning circle, no queued summon.
+      if (!this._director()?.canSummon?.(count)) {
+        this.summonRefusedCount += 1
+        this._setState('phaseIdle')
+        return
+      }
+      this._summonPoints = this._summonPointsFor(count, summon.spawnRadius ?? 90)
     }
     if (this.stateTimer <= 0) this._setState('summon')
   }
@@ -836,13 +898,37 @@ export default class BossEnemy extends Node {
     for (const seg of this.phaseThresholds) {
       if (ratio <= seg.fromRatio) phase = seg.id
     }
-    if (phase !== this.phase) {
-      // A big hit can cross two thresholds: the boss jumps straight to the
-      // target phase and only eats one invulnerable window (Q14).
-      this.phase = phase
-      this._applyPhaseVisual()
-      this._enterPhaseShift()
+    if (phase === this.phase) return
+    // A big hit can cross two thresholds: the boss jumps straight to the
+    // target phase and only eats one invulnerable window (Q14). The phase
+    // track is walked segment by segment, so every crossed segment brings
+    // its own berserk layer - a fast kill still produces two pulses.
+    for (let crossed = this.phase + 1; crossed <= phase; crossed++) {
+      this._applyPhaseFloor(crossed)
     }
+    this.phase = phase
+    this.berserkPhaseFloor = this._phaseFloor(phase)
+    this._applyPhaseVisual()
+    this._enterPhaseShift()
+  }
+
+  /**
+   * The phase track: entering a phase guarantees a minimum number of
+   * berserk layers. Every layer that is added counts as one berserk pulse
+   * and sends the four signals; when the floor is already reached nothing
+   * is counted and nothing is sent.
+   */
+  _applyPhaseFloor(phase) {
+    const floor = this._phaseFloor(phase)
+    let delta = floor - this.berserkStacks
+    while (delta > 0) {
+      this.berserkCount += 1
+      this._addBerserkStack()
+      delta -= 1
+    }
+    this._applyBerserkVisual()
+    this._updateDamage()
+    return this.berserkStacks
   }
 
   /**

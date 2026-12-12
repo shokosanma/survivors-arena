@@ -8,10 +8,11 @@
       "phase": "campaign",
       "startSeconds": 0,
       "endSeconds": 20,
-      "types": ["charger"],
+      "types": ["dust_wisp", "charger"],
       "cap": 8,
       "spawnRate": 0.15,
-      "initialCount": 3
+      "initialCount": 3,
+      "initialSpawn": ["dust_wisp", "dust_wisp", "dust_wisp", "charger"]
     },
     {
       "index": 1,
@@ -19,7 +20,7 @@
       "phase": "campaign",
       "startSeconds": 20,
       "endSeconds": 45,
-      "types": ["charger"],
+      "types": ["charger", "dust_wisp", "shard"],
       "cap": 14,
       "spawnRate": 0.4,
       "initialCount": 0
@@ -30,7 +31,7 @@
       "phase": "campaign",
       "startSeconds": 45,
       "endSeconds": 60,
-      "types": ["charger", "circler"],
+      "types": ["charger", "circler", "dust_wisp", "shard"],
       "cap": 20,
       "spawnRate": 0.6,
       "initialCount": 0
@@ -41,7 +42,7 @@
       "phase": "campaign",
       "startSeconds": 60,
       "endSeconds": 90,
-      "types": ["charger", "circler", "slinger"],
+      "types": ["charger", "circler", "slinger", "dust_wisp", "shard"],
       "cap": 24,
       "spawnRate": 0.7,
       "initialCount": 0
@@ -52,7 +53,7 @@
       "phase": "campaign",
       "startSeconds": 90,
       "endSeconds": 120,
-      "types": ["charger", "circler", "slinger", "bladder", "splitter"],
+      "types": ["charger", "circler", "slinger", "bladder", "splitter", "dust_wisp", "shard", "empty_jar", "sand_husk"],
       "cap": 30,
       "spawnRate": 0.9,
       "initialCount": 0
@@ -63,7 +64,7 @@
       "phase": "campaign",
       "startSeconds": 120,
       "endSeconds": 150,
-      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak"],
+      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "dust_wisp", "shard", "empty_jar", "sand_husk"],
       "cap": 34,
       "spawnRate": 1.0,
       "initialCount": 0
@@ -74,7 +75,7 @@
       "phase": "campaign",
       "startSeconds": 150,
       "endSeconds": 180,
-      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "summoner"],
+      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "summoner", "dust_wisp", "shard", "empty_jar", "sand_husk"],
       "cap": 38,
       "spawnRate": 1.2,
       "initialCount": 0
@@ -85,7 +86,7 @@
       "phase": "campaign",
       "startSeconds": 180,
       "endSeconds": 210,
-      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "summoner", "shieldbearer"],
+      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "summoner", "shieldbearer", "dust_wisp", "shard", "empty_jar", "sand_husk"],
       "cap": 44,
       "spawnRate": 1.3,
       "initialCount": 0
@@ -96,7 +97,7 @@
       "phase": "campaign",
       "startSeconds": 210,
       "endSeconds": 240,
-      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "summoner", "shieldbearer"],
+      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "summoner", "shieldbearer", "dust_wisp", "shard", "empty_jar", "sand_husk"],
       "cap": 52,
       "spawnRate": 1.5,
       "initialCount": 0
@@ -118,9 +119,9 @@
       "phase": "boss",
       "startSeconds": 260,
       "endSeconds": null,
-      "types": ["charger", "circler", "slinger", "bladder", "splitter", "sneak", "summoner", "shieldbearer"],
-      "cap": 10,
-      "spawnRate": 0,
+      "types": ["charger", "splitter", "bladder", "dust_wisp", "shard"],
+      "cap": { "mobile": 24, "desktop": 36, "portraitDegraded": 16 },
+      "spawnRate": 0.6,
       "initialCount": 0,
       "boss": true
     }
@@ -150,9 +151,12 @@
 
   "boss": {
     "startSeconds": 260,
-    "hp": 2000,
-    "minionCap": 10,
-    "maxResidual": 10,
+    "hp": 2500,
+    "minionCap": { "mobile": 8, "desktop": 12, "portraitDegraded": 6 },
+    "ordinaryCap": { "mobile": 24, "desktop": 36, "portraitDegraded": 16 },
+    "ordinarySpawnRate": 0.6,
+    "maxResidual": 3,
+    "orbFlyToPlayerOnArrival": true,
     "contactDamage": 16,
 
     "arrivalSeconds": 1.5,
@@ -228,10 +232,15 @@
   },
 
   "berserk": {
-    "intervals": [60, 45, 35, 30, 30],
+    "intervals": [45, 45, 45, 45, 45],
+    "phaseTrack": [0, 1, 2],
+    "intervalAfterMax": 30,
     "maxStacks": 3,
     "attackSpeedPerStack": 0.3,
     "damagePerStack": 0.2,
     "attackSpeedAppliesTo": "cooldown"
-  }
+  },
+
+  "fodderShare": { "easy": 0.45, "normal": 0.30, "hard": 0.18 },
+  "fodderWeights": { "dust_wisp": 0.4, "shard": 0.3, "empty_jar": 0.2, "sand_husk": 0.1 }
 }

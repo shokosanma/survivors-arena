@@ -89,10 +89,16 @@ export class SkillPool {
       return reused
     }
 
+    // The node references never enter the node configuration: the effect
+    // keeps them as hidden (non enumerable) properties, so a runtime
+    // snapshot can serialise the configuration of the node.
+    const plain = { ...payload }
+    for (const key of ['build', 'system', 'pool']) delete plain[key]
+
     this._pending += 1
     let node = null
     try {
-      node = await this.owner.instantiate(template, payload)
+      node = await this.owner.instantiate(template, plain)
     } catch (err) {
       console.error('SkillPool: instantiation failed', template, err)
       return null

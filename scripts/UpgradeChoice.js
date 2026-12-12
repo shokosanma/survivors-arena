@@ -55,6 +55,25 @@ export default class UpgradeChoice extends UpgradeChoiceModule {
     const options = progression.rollOptions()
     if (!options || options.length === 0) return
 
+    this._render(options)
+  }
+
+  /**
+   * Show exactly these candidates (the test hook: no re-roll).
+   *
+   * The player uses the rolled set; a test uses this one to check a card
+   * face without touching the card pool.
+   * @param {Array} options the candidates to render
+   */
+  debugShowOptions(options) {
+    if (!Array.isArray(options) || options.length === 0) return false
+    if (this.isVisible()) this.hide()
+    this._render(options)
+    return true
+  }
+
+  /** Render a candidate set: the module draws the cards, the icons follow. */
+  _render(options) {
     // The module shuffles the pool it is given; handing it exactly the rolled
     // set keeps the choice deterministic even though the display order is not.
     this._buffPool = options
@@ -77,7 +96,51 @@ export default class UpgradeChoice extends UpgradeChoiceModule {
       Math.random = nativeRandom
     }
     // The base module aborts silently when it cannot mount; never stay frozen.
-    if (!this.isVisible()) this._resume()
+    if (!this.isVisible()) {
+      this._resume()
+      return
+    }
+    this._applyIcons()
+  }
+
+  /**
+   * Put the pixel icon of a candidate on its card.
+   *
+   * The card carries the inline SVG of the config as a fallback: when the
+   * asset is missing or the image fails to load, the SVG goes back into the
+   * card. A card never shows an empty icon.
+   */
+  _applyIcons() {
+    const overlay = this._overlay
+    if (!overlay) return
+    const cards = overlay.querySelectorAll('.up-card')
+    cards.forEach((card, index) => {
+      const option = this._options[index]
+      const iconKey = option?.iconKey
+      if (!iconKey) return
+      const holder = card.querySelector('.up-card-icon')
+      if (!holder) return
+      const fallback = holder.innerHTML
+      let url = null
+      try {
+        url = this.sceneTree.ui.assetUrl(iconKey)
+      } catch {
+        url = null
+      }
+      if (!url) return
+      const img = document.createElement('img')
+      img.alt = ''
+      img.src = url
+      img.className = 'up-card-img'
+      img.style.width = '28px'
+      img.style.height = '28px'
+      img.style.imageRendering = 'pixelated'
+      img.addEventListener('error', () => {
+        holder.innerHTML = fallback
+      })
+      holder.innerHTML = ''
+      holder.appendChild(img)
+    })
   }
 
   /** Close the overlay and thaw the world. */
