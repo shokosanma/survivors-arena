@@ -24,7 +24,9 @@ export function formatClock(seconds) {
 export function qualityLabel(tier, effectiveTier) {
   const labels = { high: '高', medium: '中', low: '低' }
   const used = effectiveTier || tier || ''
-  const label = labels[used] || String(used)
+  // The quality manager resolves "auto" to "high" (QualityManager.js), so the
+  // fallback is the same tier: a known Chinese label, never an english id.
+  const label = labels[used] || labels.high
   return tier === 'auto' ? `${label}（自动）` : label
 }
 

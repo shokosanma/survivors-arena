@@ -173,8 +173,14 @@ check(result["ok"] is False, f"the damage was refused ({result})")
 after = suite.indicator()
 check(after["hitCount"] == before["hitCount"],
       f"the invulnerable hit was not counted ({before['hitCount']} -> {after['hitCount']})")
-check(after["visible"] is False,
-      f"no indicator is left on screen ({after})")
+# Lead R2: the refused hit must not refresh the indicator either.  The
+# indicator of the previous hit may still be on screen (it lives 0.7s, the
+# invulnerability window 0.8s), so "no indicator at all" is not the right
+# expectation - "the indicator was not reset" is.
+check(after["remaining"] <= before["remaining"],
+      f"the refused hit did not refresh the indicator ({before} -> {after})")
+check(after["visible"] == before["visible"],
+      f"the refused hit did not change the indicator ({before} -> {after})")
 suite.dump("indicator_invulnerable.json", {"before": before, "after": after})
 
 print("== a hit without a direction only flashes (Edge 3) ==")

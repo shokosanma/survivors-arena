@@ -112,9 +112,12 @@ export default class EnemyProjectile extends Node {
       const dx = playerObj.x - this.targetX
       const dy = playerObj.y - this.targetY
       if (Math.hypot(dx, dy) <= this.impactRadius + (player.contactRadius ?? 0)) {
+        // The damage lands on the landing marker, so the source of the hit
+        // is the landing point - the same point the knockback vector is
+        // measured from (`dx` is `player - target`).
         player.takeDamage?.(this.damage, dx, dy, this.damageSource, {
-          x: this.startX,
-          y: this.startY,
+          x: this.targetX,
+          y: this.targetY,
         })
       }
     }

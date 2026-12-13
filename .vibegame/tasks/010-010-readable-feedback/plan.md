@@ -32,15 +32,17 @@ Edge Cases（15 条）与 Terminal States（5 条）是 lead 的任务级裁决�
 
 ### 1.1 拾取范围圆环（prd §1）
 
-- 新节点 `PickupRadiusRing`（`scripts/PickupRadiusRing.js` + `entities/pickup_ring.node.json`），作为 `GameManager` 的子节点（**节点 id = `pickup_ring`**，tag = `pickup_ring`），**无 visual / 无 collider**（纯脚本节点）。
+- 新节点 `PickupRadiusRing`（`scripts/PickupRadiusRing.js`），在 `scenes/main.scene.json` 里**内联**定义（**lead 裁决 P2-2**：纯脚本节点没有 visual/collider，不需要单独的 `.node.json` 模板；引擎对内联 `script` 字段同样收集并加载脚本），作为 `GameManager` 的子节点（**节点 id = `pickup_ring`**，tag = `pickup_ring`），**无 visual / 无 collider**（纯脚本节点）。
 - 每帧读 `build_state.pickupRadius`（与 `scripts/XpOrb.js` 吸附判定**同一个数**），读 `player` 物理对象坐标作为圆心。
 - 绘制：`scene.add.graphics()`，`setDepth(1)`（地面层：低于 `EnemyHazard` 预警 2 / 敌人 25 / 技能 27–29 / 玩家 30），`strokeCircle` 暖沙色 `0xd8b57e` 线宽 2、alpha ≈0.5，**只描边不填充**（PRD 禁止实心色块），外圈再画 16 段短刻度线让它读起来是"范围圈"而不是一个纯圆轮廓。
+- **呈现数值在节点 `config` 里**（**lead 裁决 P2-1**，engine spec "Put tuning values in config"）：`minRadius` / `color` / `tickCount` / `tickLength`；脚本保留同名默认值兜底，数值与本节完全一致（纯重构，零行为变化）。
 - 半径无效（非有限 / ≤ 40）时 `clear()` 并 `visible = false`（Edge 2：不是画半径 0 的点，不抛错）。
 - **不参与任何碰撞与判定**：该节点没有物理体，不注册任何 collider/overlap；`XpOrb` 的吸附逻辑一行不改。
 
 ### 1.2 受击方位指示（prd §2）
 
-- 新节点 `DamageDirectionIndicator`（`scripts/DamageDirectionIndicator.js` + `entities/damage_indicator.node.json`），`GameManager` 子节点（**节点 id = `damage_indicator`**，tag = `damage_indicator`）。
+- 新节点 `DamageDirectionIndicator`（`scripts/DamageDirectionIndicator.js`），在 `scenes/main.scene.json` 里**内联**定义（同 P2-2），`GameManager` 子节点（**节点 id = `damage_indicator`**，tag = `damage_indicator`）。
+- **呈现数值在节点 `config` 里**（**lead 裁决 P2-1**）：`lifetime` / `fade` / `offset` / `length` / `halfWidth` / `color`；脚本保留同名默认值兜底，数值与 §1.2 完全一致。
 - 触发点：`scripts/Player.js → takeDamage()` 在**伤害真正结算之后**（即已经通过 `invulnerable` / `DEAD` / `dmg <= 0` 三道早退之后）调用
   `this.sceneTree.nodes.get('damage_indicator')?.showDirection?.(...)`。
   - 无敌帧内的伤害在早退处就返回，**根本不会调用**（Edge 5；lead R2 确认这条读法：`hitCount` 在无敌帧内不增长）。
@@ -139,9 +141,7 @@ Edge Cases（15 条）与 Terminal States（5 条）是 lead 的任务级裁决�
 | 文件 | 改动 |
 |---|---|
 | `scripts/PickupRadiusRing.js`（新） | 拾取范围描边圆环（ground depth 1，只读 `build_state.pickupRadius`） |
-| `entities/pickup_ring.node.json`（新） | 纯脚本节点模板（无 visual/collider），节点 id `pickup_ring` |
 | `scripts/DamageDirectionIndicator.js`（新） | 受击方位箭头（0.7s、刷新不叠加、零向量只闪烁），节点 id `damage_indicator` |
-| `entities/damage_indicator.node.json`（新） | 纯脚本节点模板 |
 | `scripts/resultText.js`（新） | 纯函数：`formatClock` / `victoryComment` / `qualityLabel` / 构筑槽位数据组装 |
 | `scripts/Player.js` | 伤害结算后调用方位指示；`takeDamage()` 增加**可选**参数 `sourcePoint`（纯附加，击退与数值不动） |
 | `scripts/Enemy.js` / `scripts/BossEnemy.js` / `scripts/enemyBehaviors.js` / `scripts/EnemyProjectile.js` / `scripts/EnemyHazard.js` | 伤害调用点**附带**自己知道的来源坐标 `sourcePoint`（不传则回退取反向量） |
@@ -152,6 +152,9 @@ Edge Cases（15 条）与 Terminal States（5 条）是 lead 的任务级裁决�
 | `.vibegame/spec/systems/readability-feedback.md`（新） | 可复用规范：通知条机制、结算面板 DOM 选择器约定、圆环/箭头的层级与时长约定 |
 
 不改动：`modules/*`（只继承使用）、`config/*.json`（本任务不改任何配置数值）。
+
+> **lead 裁决 P2-2**：两个纯脚本节点**不建** `entities/*.node.json` 模板，直接在 `scenes/main.scene.json` 内联（引擎对内联 `script` 字段同样收集并从 `scripts/` 加载，`vibegame check` 通过，节点已确认在场景里、`propagateUpdate` 会驱动它们）。
+> **lead 裁决 P2-1**：两个节点的呈现层数值（时长、偏移、半径、颜色、刻度密度）下沉到节点 `config`，脚本保留同名默认值兜底（纯重构，数值不变、零判定影响）。
 
 ---
 
@@ -168,7 +171,9 @@ Edge Cases（15 条）与 Terminal States（5 条）是 lead 的任务级裁决�
 | 标题信息块 | DOM `#vg-title-info` | — | — | `OverlayMenus` |
 
 **Initial Placement**:
-- `pickup_ring` / `damage_indicator`：`GameManager` 子节点，`config: {}`，无初始坐标（每帧跟随玩家）。
+- `pickup_ring` / `damage_indicator`：`GameManager` 子节点，**内联**在 `scenes/main.scene.json`，无初始坐标（每帧跟随玩家）。
+  - `pickup_ring.config`：`{minRadius: 40, color: 14202238, tickCount: 16, tickLength: 7}`
+  - `damage_indicator.config`：`{lifetime: 0.7, fade: 0.25, offset: 34, length: 20, halfWidth: 7, color: 14180412}`
 - 三条通知菜单：`Overlay.config.menus` 新增项，`pausesGame: false`，无按钮，默认 `display:none`（由 `showNotice` 控制）。
 
 ---

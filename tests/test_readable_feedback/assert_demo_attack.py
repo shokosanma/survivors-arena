@@ -29,7 +29,7 @@ EVIDENCE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "evidence")
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 from vgrt import check  # noqa: E402
-from feedbackkit import Suite  # noqa: E402
+from feedbackkit import Suite, js  # noqa: E402
 
 suite = Suite(EVIDENCE)
 
@@ -53,6 +53,42 @@ def prepare():
     suite.lock_all_skills()
     suite.summon_boss()
     suite.set_player_hp(10000)
+
+
+def capture_ground_warning(name, limit=140, step=0.1):
+    """Advance the fight until the boss is in the given state.
+
+    The whole loop runs inside one evaluation, so the picture can be taken
+    exactly in the frame the ground warning is drawn.  The warning of the
+    sand wall is a hazard, and a hazard is spawned asynchronously on the
+    **second** update of the windup, so the loop keeps two more steps and
+    lets the micro tasks run between them.
+    """
+    suite.helpers()
+    return suite.rt.eval(
+        "return (async () => {"
+        "  const boss = () => sceneTree.nodes.get('wave_director').bossNode;"
+        "  const dir = () => sceneTree.nodes.get('wave_director');"
+        "  for (let i = 0; i < %d; i++) {"
+        "    window.__vgAdvance(%f, %f);"
+        "    const b = boss();"
+        "    if (b && b.state === %s) {"
+        "      for (let k = 0; k < 2; k++) {"
+        "        window.__vgAdvance(%f, %f);"
+        "        for (let j = 0; j < 40; j++) await Promise.resolve();"
+        "      }"
+        "      const hazards = (dir().runtimeState().hazards || []);"
+        "      return {found: true, steps: i, hazards: hazards.length,"
+        "              states: hazards.map((h) => h.state),"
+        "              state: boss().state,"
+        "              telegraph: (boss().runtimeState().telegraph || {}).type};"
+        "    }"
+        "    for (let j = 0; j < 4; j++) await Promise.resolve();"
+        "  }"
+        "  return {found: false};"
+        "})();"
+        % (limit, step, step, js(name), step, step)
+    )
 
 
 print("== phase 2 demonstrates the sand wall with a ground warning ==")
@@ -103,6 +139,15 @@ if hits:
 else:
     print("  note  the player was not hit by the sand wall during the scan")
 suite.dump("demo_sand_wall.json", {"boss": boss, "scan": scan})
+
+print("== the ground warning of the sand wall is on the screen ==")
+prepare()
+suite.boss_hp_ratio(0.6)
+windup = capture_ground_warning("sandWallWindup")
+check(windup.get("found") is True,
+      f"the sand wall windup was reached for the picture ({windup})")
+check(windup.get("hazards", 0) >= 1,
+      f"the ground warning of the sand wall is there ({windup})")
 suite.shot("demo_sand_wall.png")
 
 print("== phase 3 demonstrates the slam with a ground warning ==")
@@ -155,6 +200,17 @@ if hits:
 else:
     print("  note  the player was not hit by the slam during the scan")
 suite.dump("demo_slam.json", {"boss": boss, "scan": scan})
+
+print("== the ground circle of the slam is on the screen ==")
+prepare()
+suite.boss_hp_ratio(0.6)
+suite.boss_scan(4.0, STEP)
+suite.boss_hp_ratio(0.3)
+windup = capture_ground_warning("slamWindup")
+check(windup.get("found") is True,
+      f"the slam windup was reached for the picture ({windup})")
+check(windup.get("telegraph") == "slam",
+      f"the ground circle of the slam is drawn ({windup})")
 suite.shot("demo_slam.png")
 
 errors = suite.rt.console_errors()

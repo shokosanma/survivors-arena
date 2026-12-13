@@ -18,18 +18,33 @@ import { Node } from '../engine/Node.js'
  *   - it never pauses the game and never blocks the input.
  */
 
-const LIFETIME = 0.7
-const FADE = 0.25
-const OFFSET = 34        // distance of the arrow head from the player
-const LENGTH = 20        // length of the arrow
-const HALF_WIDTH = 7     // half width of the arrow head
-const COLOR = 0xd8603c
+const DEFAULT_LIFETIME = 0.7
+const DEFAULT_FADE = 0.25
+const DEFAULT_OFFSET = 34        // distance of the arrow head from the player
+const DEFAULT_LENGTH = 20        // length of the arrow
+const DEFAULT_HALF_WIDTH = 7     // half width of the arrow head
+const DEFAULT_COLOR = 0xd8603c
 const EPS = 1e-3
+
+/** A config value that is a number, or the default. */
+function numberOf(value, fallback) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : fallback
+}
 
 export default class DamageDirectionIndicator extends Node {
   ready() {
     this._graphics = this.scene?.add?.graphics?.() || null
     this._graphics?.setDepth?.(31)
+    // The look is tuned in the scene node config, the defaults are the
+    // fallback for a node without a config.
+    const config = this.config || {}
+    this._lifetime = numberOf(config.lifetime, DEFAULT_LIFETIME)
+    this._fade = numberOf(config.fade, DEFAULT_FADE)
+    this._offset = numberOf(config.offset, DEFAULT_OFFSET)
+    this._length = numberOf(config.length, DEFAULT_LENGTH)
+    this._halfWidth = numberOf(config.halfWidth, DEFAULT_HALF_WIDTH)
+    this._color = numberOf(config.color, DEFAULT_COLOR)
     this._visible = false
     this._dir = { x: 0, y: 0 }
     this._angle = null
@@ -79,7 +94,7 @@ export default class DamageDirectionIndicator extends Node {
       this._flashOnly = true
     }
 
-    this._remaining = LIFETIME
+    this._remaining = this._lifetime
     this._hitCount += 1
     this._visible = true
     this._draw()
@@ -132,32 +147,32 @@ export default class DamageDirectionIndicator extends Node {
     if (!graphics) return
     graphics.clear()
 
-    const alpha = Math.min(1, this._remaining / FADE)
+    const alpha = this._fade > 0 ? Math.min(1, this._remaining / this._fade) : 1
     const center = this._playerPosition()
 
     if (this._flashOnly) {
       // No direction to show: the player only flashes once.
-      graphics.lineStyle(3, COLOR, 0.8 * alpha)
+      graphics.lineStyle(3, this._color, 0.8 * alpha)
       graphics.strokeCircle(center.x, center.y, 22)
       return
     }
 
     const dir = this._dir
-    const tipX = center.x + dir.x * OFFSET
-    const tipY = center.y + dir.y * OFFSET
-    const baseX = center.x + dir.x * (OFFSET - LENGTH)
-    const baseY = center.y + dir.y * (OFFSET - LENGTH)
-    const perpX = -dir.y * HALF_WIDTH
-    const perpY = dir.x * HALF_WIDTH
+    const tipX = center.x + dir.x * this._offset
+    const tipY = center.y + dir.y * this._offset
+    const baseX = center.x + dir.x * (this._offset - this._length)
+    const baseY = center.y + dir.y * (this._offset - this._length)
+    const perpX = -dir.y * this._halfWidth
+    const perpY = dir.x * this._halfWidth
 
     // A filled arrow head plus a short tail: the shape reads as a direction.
-    graphics.fillStyle(COLOR, 0.9 * alpha)
+    graphics.fillStyle(this._color, 0.9 * alpha)
     graphics.fillTriangle(
       tipX, tipY,
       baseX + perpX, baseY + perpY,
       baseX - perpX, baseY - perpY,
     )
-    graphics.lineStyle(3, COLOR, 0.75 * alpha)
+    graphics.lineStyle(3, this._color, 0.75 * alpha)
     graphics.lineBetween(
       center.x + dir.x * 8,
       center.y + dir.y * 8,

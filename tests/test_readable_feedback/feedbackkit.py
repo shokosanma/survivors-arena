@@ -222,7 +222,11 @@ DOM_HELPERS = r"""
         const style = computedOf(slot);
         return {
           id: slot.dataset.slotId || '',
-          iconKey: slot.dataset.iconKey || (img ? (img.getAttribute('src') || '').split('/').pop() : ''),
+          // The manifest key (`ui_icon_<id>`) is on the image, the file name
+          // (`icon_<id>.png`) is only the fallback.
+          iconKey: slot.dataset.iconKey
+            || (img ? (img.dataset.iconKey || '') : '')
+            || (img ? (img.getAttribute('src') || '').split('/').pop() : ''),
           cls: classOf(slot),
           locked: slot.classList.contains('is-locked'),
           hasIcon: !!img,
@@ -339,7 +343,7 @@ DOM_HELPERS = r"""
 
   // The boss fight: the state of the boss, the ground telegraphs and the
   // hits of the player, step by step.
-  window.__vgBossScan = (seconds, step) => {
+  window.__vgBossScan = async (seconds, step) => {
     const dt = step || 0.05;
     const n = Math.max(1, Math.ceil(seconds / dt));
     const player = sceneTree.nodes.get('player');
@@ -348,6 +352,11 @@ DOM_HELPERS = r"""
     const events = [];
     for (let i = 0; i < n; i++) {
       window.__vgAdvance(dt, dt);
+      // The hazards are spawned asynchronously (instantiate returns a
+      // promise), so the micro task queue has to run before the state is
+      // read.  Without this the ground warning of the sand wall would
+      // never show up in the scan, although the player sees it.
+      for (let k = 0; k < 40; k++) await Promise.resolve();
       const t = (i + 1) * dt;
       const boss = sceneTree.nodes.get('wave_director').bossNode;
       const state = boss && boss.runtimeState ? boss.runtimeState() : null;
@@ -400,12 +409,26 @@ class Suite:
 
     def shot(self, name):
         """A screenshot of the current frame (the visual evidence)."""
+        # The runtime control freezes the real frame loop (engine/RuntimeClock
+        # replaces requestAnimationFrame with a controlled timer), so the
+        # canvas still shows the last painted frame.  A drawing that happens
+        # between two frames - the damage arrow - would be missing in the
+        # picture.  One real frame first, then the screenshot.
+        self.rt.eval(
+            "try { window.__vibegameClock?.step(16); } catch (err) {"
+            " console.warn('evidence frame failed', err); }"
+            " return 'ok';"
+        )
         return self.rt.screenshot(os.path.join(self.evidence_dir, name))
 
     # === dom helpers ===
 
     def helpers(self):
-        if not self._helpers:
+        # The page helpers live on `window`, and `reset()` reloads the page,
+        # so the flag alone is not enough: after a reload the helpers are
+        # gone and every reader would fail with "not a function".
+        if not self._helpers or not self.rt.eval(
+                "return typeof window.__vgVisibleText === 'function';"):
             self.rt.eval(DOM_HELPERS)
             self._helpers = True
         return self
@@ -465,6 +488,8 @@ class Suite:
     def reset(self):
         """Reload the page and take runtime control."""
         self.rt.reset()
+        # The reload wiped the page helpers.
+        self._helpers = False
         self.helpers()
 
     def start_combat(self, tier="normal", starter=None):

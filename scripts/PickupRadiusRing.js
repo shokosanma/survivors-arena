@@ -16,15 +16,28 @@ import { Node } from '../engine/Node.js'
  * the monsters (25), the skill effects (27-29) and the player (30).
  */
 
-const MIN_RADIUS = 40      // below this the edge is not readable (prd 1.2)
-const SAND = 0xd8b57e
-const TICK_COUNT = 16
-const TICK_LENGTH = 7
+const DEFAULT_MIN_RADIUS = 40      // below this the edge is not readable (prd 1.2)
+const DEFAULT_COLOR = 0xd8b57e
+const DEFAULT_TICK_COUNT = 16
+const DEFAULT_TICK_LENGTH = 7
+
+/** A config value that is a number, or the default. */
+function numberOf(value, fallback) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : fallback
+}
 
 export default class PickupRadiusRing extends Node {
   ready() {
     this._graphics = this.scene?.add?.graphics?.() || null
     this._graphics?.setDepth?.(1)
+    // The look is tuned in the scene node config, the defaults are the
+    // fallback for a node without a config.
+    const config = this.config || {}
+    this._minRadius = numberOf(config.minRadius, DEFAULT_MIN_RADIUS)
+    this._color = numberOf(config.color, DEFAULT_COLOR)
+    this._tickCount = numberOf(config.tickCount, DEFAULT_TICK_COUNT)
+    this._tickLength = numberOf(config.tickLength, DEFAULT_TICK_LENGTH)
     this._radius = 0
     this._visible = false
     this._x = 0
@@ -45,7 +58,7 @@ export default class PickupRadiusRing extends Node {
     const radius = Number(build?.pickupRadius)
 
     // The ring belongs to the run (prd 1.1: it shows while the battle runs).
-    if (state !== 'combat' || !obj || !Number.isFinite(radius) || radius <= MIN_RADIUS) {
+    if (state !== 'combat' || !obj || !Number.isFinite(radius) || radius <= this._minRadius) {
       this._hide()
       return
     }
@@ -92,18 +105,18 @@ export default class PickupRadiusRing extends Node {
     const graphics = this._graphics
     if (!graphics) return
     graphics.clear()
-    graphics.lineStyle(2, SAND, 0.5)
+    graphics.lineStyle(2, this._color, 0.5)
     graphics.strokeCircle(x, y, radius)
-    graphics.lineStyle(2, SAND, 0.75)
-    for (let i = 0; i < TICK_COUNT; i++) {
-      const angle = (Math.PI * 2 * i) / TICK_COUNT
+    graphics.lineStyle(2, this._color, 0.75)
+    for (let i = 0; i < this._tickCount; i++) {
+      const angle = (Math.PI * 2 * i) / this._tickCount
       const cos = Math.cos(angle)
       const sin = Math.sin(angle)
       graphics.lineBetween(
         x + cos * radius,
         y + sin * radius,
-        x + cos * (radius - TICK_LENGTH),
-        y + sin * (radius - TICK_LENGTH),
+        x + cos * (radius - this._tickLength),
+        y + sin * (radius - this._tickLength),
       )
     }
   }

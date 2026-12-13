@@ -29,7 +29,10 @@
 ## 3. 受击方位指示
 
 - 触发点：`Player.takeDamage()` 在**伤害真正结算之后**（通过无敌 / 死亡 / 伤害为 0 的早退之后）调用指示器。
-- 方向：`takeDamage` 收到的 `dirX/dirY` 是"来源 → 玩家"的向量；指示要指向**来源**，因此取反。
+- 方向：指示**永远指向来源**。
+  - 首选：`takeDamage` 的可选第 5 参 `sourcePoint`（伤害来源的世界坐标）。各伤害调用点把自己知道的位置传进来，指示方向 = `sourcePoint - 玩家坐标` 的单位向量。
+  - 回退：没有 `sourcePoint` 时，`dirX/dirY` 按 "来源 → 玩家" 约定取反。
+  - 注意：代码里两种约定并存（接触伤害传 "敌人 - 玩家"＝指向来源；Boss 挥击 / 沙暴 / 横扫传 "玩家 - 来源"＝来源 → 玩家），所以**不要**只靠向量取反，来源点缺失时才有失配风险。
 - 零向量（无方向的环境伤害）：**不显示方向指示**，只做一次无方向闪烁。
 - 时长 ≤ 0.8s；连续受击**刷新**计时，不叠加实例。
 - 时长应 ≤ 受击无敌帧时长（`player.json → hurtInvuln`），保证指示器不会在无敌期间残留。
@@ -48,7 +51,7 @@
 | 元素 | 选择器 | 备注 |
 |---|---|---|
 | 信息行 | `.vg-stat-box .vg-stat-row[data-stat="<key>"] .vg-stat-value` | `key` 用稳定的英文短名（`result` / `elapsed` / `bossTime` / `berserk` / `quality` / `comment` / `deathCause` / `retreat` …） |
-| 构筑槽 | `.vg-build-slots[data-kind="active\|passive"] .vg-build-slot[data-slot-id="<id>"]` | 槽内含 `img` + `.vg-build-slot-level`；未解锁加 `.is-locked` |
+| 构筑槽 | `.vg-build-slots[data-kind="active\|passive"] .vg-build-slot[data-slot-id="<id>"]` | 槽内含 `img` + `.vg-build-level`；未解锁加 `.is-locked` |
 | 图标 | `ui_icon_<id>`（manifest 已登记的 image 条目） | 用 `sceneTree.ui.setImage`；缺图必须回退，不得出现空框 |
 
 - **可见文本里不得出现内部 id**（`returning_blades` 之类）。`data-slot-id` 只是属性；断言"不出现英文 id"时查 `innerText`，不要 grep `innerHTML`。
@@ -67,7 +70,7 @@
 | 组件 | 字段 |
 |---|---|
 | 范围圈 | `radius` / `visible` / `x` / `y` |
-| 方位指示 | `visible` / `angle`（指向来源的弧度）/ `remaining` / `hitCount` / `flashOnly` |
+| 方位指示 | `visible` / `dirX` / `dirY`（指向来源的单位向量，无方向时 0/0）/ `angle`（指向来源的弧度，无方向时 `null`）/ `remaining` / `hitCount` / `flashOnly` |
 | 告知条 | 每个通知的 `visible` / `text` / `showCount`（阶段告知另带 `stacks`） |
 | Boss 前摇示范 | `demoAttack` / `demoShown` / `telegraph`（当前绘制的地面预警圈） |
 

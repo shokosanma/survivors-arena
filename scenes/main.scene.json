@@ -46,14 +46,26 @@
         "id": "pickup_ring",
         "script": "PickupRadiusRing",
         "tags": ["pickup_ring"],
-        "config": {}
+        "config": {
+          "minRadius": 40,
+          "color": 14202238,
+          "tickCount": 16,
+          "tickLength": 7
+        }
       },
       {
         "name": "DamageDirectionIndicator",
         "id": "damage_indicator",
         "script": "DamageDirectionIndicator",
         "tags": ["damage_indicator"],
-        "config": {}
+        "config": {
+          "lifetime": 0.7,
+          "fade": 0.25,
+          "offset": 34,
+          "length": 20,
+          "halfWidth": 7,
+          "color": 14180412
+        }
       },
       {
         "name": "DustTrail",
