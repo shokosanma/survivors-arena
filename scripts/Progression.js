@@ -1,6 +1,6 @@
 import { Node } from '../engine/Node.js'
 import { loadJson } from './ConfigStore.js'
-import { random } from './random.js'
+import { random, sideRandom } from './random.js'
 
 /**
  * Progression — experience, levels, orb drops and the upgrade card pool.
@@ -173,16 +173,66 @@ export default class Progression extends Node {
     if (director?.bossDropsBlocked) return 0
     const type = enemy?.type || 'charger'
     const entry = this.cfg.dropTable?.[type]
-    if (!entry) return 0
-    const count = entry.dropCount ?? 0
-    if (count <= 0) return 0
+    const count = entry?.dropCount ?? 0
     const obj = enemy?.getPhysicsObject?.()
     if (!obj) return 0
-    for (let i = 0; i < count; i++) {
-      const spread = i === 0 ? 0 : 12
-      this.spawnOrb(obj.x + (i ? (i % 2 ? spread : -spread) : 0), obj.y, entry.orbValue ?? 5)
+    if (count > 0) {
+      for (let i = 0; i < count; i++) {
+        const spread = i === 0 ? 0 : 12
+        this.spawnOrb(obj.x + (i ? (i % 2 ? spread : -spread) : 0), obj.y, entry.orbValue ?? 5)
+      }
     }
+    // The health orb is a separate drop: it does not share the experience
+    // table, and it has its own roll (a separate PRNG stream, so the card
+    // pool of the run stays reproducible).
+    this._maybeDropHealth(enemy, obj, type)
     return count
+  }
+
+  /**
+   * Roll the health drop of a corpse.
+   *
+   * The rules (config/progression.json -> healthDrop):
+   *   - only a normal monster drops it, never the boss;
+   *   - only while the player is hurt: a full health bar must not litter
+   *     the sand with green dots that heal nothing;
+   *   - at most `maxActive` health orbs live on the field at the same time.
+   * @returns {boolean} true when an orb was spawned
+   */
+  _maybeDropHealth(enemy, obj, type) {
+    const cfg = this.cfg.healthDrop
+    if (!cfg || !obj) return false
+    if (type === 'boss') return false
+    const chance = Number(cfg.chance) || 0
+    if (chance <= 0) return false
+    const player = this.sceneTree?.nodes?.get('player')
+    if (!player || !Number.isFinite(player.hp)) return false
+    if (cfg.onlyWhenHurt !== false && player.hp >= player.maxHp) return false
+    if (this.healthOrbCount() >= (Number(cfg.maxActive) || 12)) return false
+    if (sideRandom() >= chance) return false
+    this.spawnHealthOrb(obj.x, obj.y, Number(cfg.healAmount) || 12)
+    return true
+  }
+
+  /** Spawn one health orb in the world. */
+  spawnHealthOrb(x, y, value) {
+    const amount = Number(value) || 12
+    const promise = this.instantiate('entities/health_orb.node.json', {
+      x, y, value: amount, pickupTag: 'health_orb',
+    })
+    promise
+      .then((node) => {
+        // instantiateNode() does not register the node; the tag queries and
+        // the orb count need it (the same contract as the experience orb).
+        this.sceneTree.register(node)
+      })
+      .catch((err) => console.error('Progression: health orb spawn failed', err))
+    return promise
+  }
+
+  /** Live health orbs on the field. */
+  healthOrbCount() {
+    return this.sceneTree.findByTag('health_orb').filter((n) => n && !n._collected).length
   }
 
   /**
@@ -341,6 +391,9 @@ export default class Progression extends Node {
       pickups: this.pickups,
       kills: this.kills,
       orbCount: this.orbCount(),
+      healthOrbCount: this.healthOrbCount(),
+      // The experience orb cap that is in effect (the tests read it).
+      orbCap: Number(this.cfg?.maxOrbs) || MAX_ORBS,
       xpScale: this.xpScale,
       upgradeCount: this.upgradeCount,
       optionDetails: this.options.map((o) => ({

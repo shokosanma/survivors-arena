@@ -30,6 +30,15 @@
 
   "dropDisabledInBossPhase": true,
 
+  "healthDrop": {
+    "chance": 0.08,
+    "healAmount": 12,
+    "onlyWhenHurt": true,
+    "maxActive": 12,
+    "lifetimeSeconds": 20,
+    "note": "普通怪死亡时按 chance 掉一颗治疗珠；满血时不掉（避免地上留没用的珠子）；Boss 与 Boss 阶段不掉。回血量不回满，超出上限的部分浪费。"
+  },
+
   "extraDropChance": {
     "source": "passive:scavenging_intuition",
     "note": "拾取经验珠时按词条等级的概率额外掉落 1 枚经验珠；概率值在 config/passives.json 内定义。"

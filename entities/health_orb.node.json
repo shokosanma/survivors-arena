@@ -1,0 +1,23 @@
+{
+  "name": "HealthOrb",
+  "script": "HealthOrb",
+  "tags": ["health_orb"],
+  "config": {
+    "x": 0,
+    "y": 0,
+    "value": 12,
+    "pickupTag": "health_orb",
+    "targetTag": "player",
+    "magnetRange": 90,
+    "maxSpeed": 620,
+    "acceleration": 900,
+    "visual": {
+      "type": "circle",
+      "radius": 8,
+      "color": 8257357,
+      "glowRadius": 13,
+      "glowColor": 10354525,
+      "glowAlpha": 0.4
+    }
+  }
+}
