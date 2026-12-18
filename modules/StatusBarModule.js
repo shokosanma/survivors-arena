@@ -66,11 +66,36 @@ export default class StatusBarModule extends Node {
     this.barImage.setOrigin(0, 0)
     this.barImage.setScale(barScaleX, barScaleY)
 
+    // The bright fill: the sand is a bright sand colour, so the bar has to
+    // stand out by being bright itself (prd 11). `tintStops` picks the
+    // colour by the fill rate (green -> yellow -> red for the HP bar).
+    // The stops are read here but applied in setLeftRate(), once the bar
+    // knows its initial rate and the source width for the crop.
+    this._tintStops = Array.isArray(cfg.tintStops) ? cfg.tintStops : []
+
+    // A thin dark outline: it draws the border of the bar on the sand
+    // texture (the outline is the help, the bright fill is the signal).
+    // There is deliberately NO dark back plate: prd 11 forbids the
+    // "dark plate + original bar" approach, the bar itself must be bright.
+    const outline = cfg.outline
+    if (outline && outline.color !== undefined) {
+      const width = Number(outline.width) || 2
+      this.outlineImage = this.scene.add.rectangle(
+        barX + this._bbox.w / 2, barY + this._bbox.h / 2,
+        this._bbox.w + width, this._bbox.h + width,
+      )
+      this.outlineImage.setStrokeStyle(width, Number(outline.color) || 0x1a120b, Number(outline.alpha ?? 0.9))
+      this.outlineImage.setFillStyle()
+    }
+
     this.slotImage = this.scene.add.image(0, 0, slotKey)
     this.slotImage.setOrigin(0.5, 0.5)
     if (slotSizeOverride) this.slotImage.setDisplaySize(slotSize.width, slotSize.height)
 
+    // The draw order: the slot frame, the bright fill, the outline (the
+    // border on the sand).
     const children = [this.slotImage, this.barImage]
+    if (this.outlineImage) children.push(this.outlineImage)
     const iconKey = cfg.icon || null
     if (iconKey) {
       const iconGap = Number.isFinite(cfg.iconGap) ? cfg.iconGap : 18
@@ -111,7 +136,48 @@ export default class StatusBarModule extends Node {
   setLeftRate(value) {
     this._leftRate = clamp01(Number(value))
     this._applyCrop()
+    this._applyTint(this._leftRate)
     return this._leftRate
+  }
+
+  /**
+   * The bar fill has to be brighter than the sand it sits on (prd 11), and
+   * the shipped bar textures are dark (the HP one is a dark red), so a
+   * multiply tint can never lift them: setTintFill() replaces the texture
+   * colour with the stop colour while keeping the texture's shape and
+   * alpha, which is what makes the bar readable on the bright sand.
+   *
+   * `tintStops` is a list of {rate, color}, ordered from the highest rate
+   * down (green -> yellow -> red for the HP bar). A stop's rate is the
+   * threshold **below which the next, lower stop takes over**: the HP bar
+   * is green down to 30%, yellow from 30% to 15%, red below 15% (prd 11).
+   * `color` is a hex number or a "#rrggbb" string.
+   */
+  _applyTint(rate) {
+    if (!this.barImage) return
+    const stops = this._tintStops || []
+    if (!stops.length) return
+
+    const value = clamp01(Number(rate))
+    const sorted = stops
+      .map((stop) => ({ rate: Number(stop?.rate) || 0, color: stop?.color }))
+      .filter((stop) => stop.color !== undefined)
+      .sort((a, b) => b.rate - a.rate)
+    if (!sorted.length) return
+
+    let color = sorted[sorted.length - 1].color
+    for (let i = 0; i < sorted.length; i++) {
+      // The stop holds while the fill is still above the next stop.
+      const lower = i + 1 < sorted.length ? sorted[i + 1].rate : 0
+      if (value >= lower) {
+        color = sorted[i].color
+        break
+      }
+    }
+
+    const tint = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : Number(color)
+    if (!Number.isFinite(tint)) return
+    this.barImage.setTintFill(tint)
   }
 
   _applyCrop() {

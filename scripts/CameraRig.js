@@ -102,6 +102,16 @@ export default class CameraRig extends Node {
     this.cam.shake(duration, intensity * scale, true)
   }
 
+  /**
+   * The density of the drawing buffer (1 = full resolution).
+   *
+   * The HUD reads it: a camera with a zoom below 1 moves the screen-fixed
+   * objects away from their logical place, so they have to be shifted back.
+   */
+  get renderScale() {
+    return this._renderScale
+  }
+
   runtimeState() {
     return {
       x: this.cam.midPoint.x,

@@ -1,13 +1,6 @@
-# vibegame
-/.env
-/.vibegame/settings.json
-/.vibegame/dashboard/
-/.vibegame/team/pids/
-/assets
-/skeletons/
-tests/**/evidence/
-**/node_modules/
-**/__pycache__/
+node_modules/
 logs/
-# recoverable deletions (see AGENTS.md rule 4)
-/.trash/
+server/saves/
+.env
+__pycache__/
+*.png.tmp

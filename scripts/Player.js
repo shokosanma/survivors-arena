@@ -139,6 +139,27 @@ export default class Player extends Node {
     this.state = 'IDLE'
   }
 
+  /**
+   * Restore health.
+   *
+   * The health never goes above `maxHp`, and the amount that was really
+   * restored is returned: the pickup shows that number, so a full health
+   * bar never claims a heal it did not give.
+   * @param {number} amount
+   * @returns {number} the restored amount
+   */
+  heal(amount) {
+    if (!this._ready) return 0
+    if (this.state === DEAD) return 0
+    const value = Number(amount)
+    if (!Number.isFinite(value) || value <= 0) return 0
+    const before = this.hp
+    this.hp = Math.min(this.maxHp, before + value)
+    const healed = this.hp - before
+    if (healed > 0) this.emit('player_heal', { amount: healed })
+    return healed
+  }
+
   // === debug hooks (tests only, never called by the gameplay path) ===
 
   /**

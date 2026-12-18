@@ -1,6 +1,6 @@
 import { Node } from '../engine/Node.js'
 import { loadJson } from './ConfigStore.js'
-import { seedRandom, random } from './random.js'
+import { seedRandom, seedSideRandom, random } from './random.js'
 import {
   DIFFICULTY_TIERS,
   resolveScaling,
@@ -344,7 +344,12 @@ export default class GameManager extends Node {
     this.rig.setOrientationMode(this._orientationMode)
     this.hud.setPortraitLayout(true)
     window.__vibegameSetPortraitMode?.(true)
-    this._dismissPortraitMask()
+    // The mask remembers the state it interrupted; when the mode is entered
+    // without the mask (the portrait notice, a test), the current state is
+    // the one that has to survive. Falling back to "title" would throw a
+    // running fight back to the title screen.
+    const interrupted = this._state === 'portraitMask' ? this._maskReturnState : this._state
+    this._dismissPortraitMask(interrupted === 'combat' ? 'combat' : 'title')
     // The notice comes after the mask closed, otherwise the mask would hide
     // it (prd 5 / Edge 13). It tells the player that the rules changed.
     this.overlay?.showNotice?.(
@@ -404,6 +409,8 @@ export default class GameManager extends Node {
 
     return {
       sceneState: this._state,
+      pausedByBlur: !!this._pausedByBlur,
+      forcedOrientation: this._forcedOrientation || null,
       portraitMaskVisible: !!overlay.visible?.portrait,
       orientationMode: this._orientationMode,
       deviceOrientationSupported: !!overlay.orientationSupported,
@@ -427,6 +434,14 @@ export default class GameManager extends Node {
       quality: {
         renderScaleApplied: !!quality.renderScaleApplied,
         autoDowngrades: quality.autoDowngrades ?? 0,
+        // The automatic sampling: the same numbers the quality manager
+        // node reports (24fps threshold, 3s window, the low second counter,
+        // the injected frame rate and the banner text).
+        fpsThreshold: quality.fpsThreshold ?? 24,
+        sampleSeconds: quality.sampleSeconds ?? 3,
+        lowSeconds: quality.lowSeconds ?? 0,
+        forcedFps: quality.forcedFps ?? null,
+        bannerText: quality.bannerText ?? '',
       },
 
       audio: this.audio?.runtimeState?.() || {
@@ -478,6 +493,11 @@ export default class GameManager extends Node {
       skillFx: this.skillSystem?.effectState?.() || { counts: {}, limits: {}, platform: '' },
       synergies: this.skillSystem?.synergyState?.() || { active: [], inactive: [] },
       upgrade: this.progression?.runtimeState?.()?.upgrade || { visible: false, pending: 0, options: [] },
+      // The experience economy: the orb count and the cap that is in effect.
+      progression: {
+        orbCount: this.progression?.runtimeState?.()?.orbCount ?? 0,
+        orbCap: this.progression?.runtimeState?.()?.orbCap ?? 0,
+      },
       xp_orbs: (this.sceneTree.findByTag('xp_orb') || []).map((o) => o.runtimeState?.() || {}),
 
       director: {
@@ -545,18 +565,33 @@ export default class GameManager extends Node {
         passiveSlots: hud.passiveSlots ?? 0,
         slotCount: hud.slotCount ?? 0,
         floats: hud.floats ?? 0,
+        // The safe area insets (logical px) and the UI scale.
+        safeArea: hud.safeArea || { top: 0, right: 0, bottom: 0, left: 0 },
+        uiScale: hud.uiScale ?? 1,
       },
 
       menu: { visible: overlay.visible || {} },
-      touch: touch.touchDebug || {},
+      // The touch controls: the joystick debug block plus the dash state.
+      // (The node itself - sceneTree.nodes.get('touch_controls') - is the
+      // primary source for the touch assertions.)
+      touch: {
+        ...(touch.touchDebug || {}),
+        dash_ready: touch.dashReady ?? false,
+        dash_cooldown_ratio: touch.dashCooldownRatio ?? 0,
+        dash_cooldown_remaining: touch.dashCooldownRemaining ?? 0,
+      },
     }
   }
 
   destroy() {
     window.removeEventListener('blur', this._onBlur)
     window.removeEventListener('focus', this._onFocus)
+    document.removeEventListener('visibilitychange', this._onVisibility)
     window.removeEventListener('orientationchange', this._onOrientation)
     window.removeEventListener('resize', this._onOrientation)
+    if (typeof window !== 'undefined' && window.__vibegameForceOrientation) {
+      delete window.__vibegameForceOrientation
+    }
     this._countdownEl?.remove()
     if (this._countdownTimer) clearInterval(this._countdownTimer)
   }
@@ -568,6 +603,9 @@ export default class GameManager extends Node {
     // seed replays exactly, and two runs in a row are never the same fight.
     this.run.seed = this._seedForRun()
     seedRandom(this.run.seed)
+    // The health drop roll has its own stream: it must not shift the card
+    // pool of the run (plan D21).
+    seedSideRandom(this.run.seed)
     // The scaling of this run is calculated once, right here, and handed to
     // the nodes that need it. The gameplay path never multiplies a number
     // again, so the on-screen caps cannot drift.
@@ -663,11 +701,41 @@ export default class GameManager extends Node {
         this._startResumeCountdown()
       }
     }
+    // The phone signal: `window.blur` is unreliable on iOS Safari when the
+    // app goes to the background, `visibilitychange` is the real one
+    // (GDD 断线/切后台: the game pauses and counts down on return).
+    this._onVisibility = () => {
+      if (document.hidden) this._onBlur()
+      else this._onFocus()
+    }
     this._onOrientation = () => this._checkOrientation()
     window.addEventListener('blur', this._onBlur)
     window.addEventListener('focus', this._onFocus)
+    document.addEventListener('visibilitychange', this._onVisibility)
     window.addEventListener('orientationchange', this._onOrientation)
     window.addEventListener('resize', this._onOrientation)
+    this._installOrientationHook()
+  }
+
+  /**
+   * The debug hook of the orientation decision.
+   *
+   * The headless browser cannot be resized, so a test cannot make the window
+   * portrait. The hook runs the very same branch as a real rotation: it only
+   * replaces the answer of `_isPortrait()`, the mask and the degraded mode
+   * are the real ones.
+   *
+   *   window.__vibegameForceOrientation('portrait' | 'landscape' | null)
+   */
+  _installOrientationHook() {
+    if (typeof window === 'undefined') return
+    this._forcedOrientation = null
+    window.__vibegameForceOrientation = (mode) => {
+      const value = mode === 'portrait' || mode === 'landscape' ? mode : null
+      this._forcedOrientation = value
+      this._checkOrientation()
+      return value
+    }
   }
 
   /** Three second countdown before the game resumes after a focus loss. */
@@ -717,6 +785,10 @@ export default class GameManager extends Node {
   }
 
   _isPortrait() {
+    // The debug hook replaces the answer of the device, not the branch: the
+    // mask and the degraded mode are the real ones.
+    if (this._forcedOrientation === 'portrait') return true
+    if (this._forcedOrientation === 'landscape') return false
     return window.innerHeight > window.innerWidth
   }
 
@@ -730,9 +802,9 @@ export default class GameManager extends Node {
   }
 
   /** The mask is gone: restore the state it interrupted. */
-  _dismissPortraitMask() {
+  _dismissPortraitMask(returnState = null) {
     this.overlay.hideMenu('portrait')
-    const target = this._maskReturnState === 'combat' ? 'combat' : 'title'
+    const target = returnState || (this._maskReturnState === 'combat' ? 'combat' : 'title')
     this._state = target
     if (target === 'title') {
       this.hud.setVisible(false)

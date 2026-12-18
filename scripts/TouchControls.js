@@ -22,7 +22,9 @@ const CSS = `
 }
 #touch-dash {
   position:absolute; right:calc(var(--safe-right, 0px) + 18px); bottom:calc(var(--safe-bottom, 0px) + 18px);
-  width:64px; height:64px; border-radius:50%; pointer-events:auto; touch-action:none;
+  /* The drawn size never changes (the player knows this button). */
+  width:64px; height:64px;
+  border-radius:50%; pointer-events:auto; touch-action:none;
   border:2px solid rgba(42,31,22,0.65); background-color:rgba(184,69,47,0.55);
   background-repeat:no-repeat; color:#efe0bd;
   font-family:"Press Start 2P", ui-monospace, monospace; font-size:9px; cursor:pointer;
@@ -30,6 +32,31 @@ const CSS = `
 }
 #touch-dash.cooling { background:rgba(60,48,36,0.55); }
 #touch-dash.disabled { opacity:0.35; }
+/* The remaining cooldown of the dash button: a wedge that shrinks while the
+   button is cooling down (GDD: 冷却中变暗并显示剩余时间扇形). */
+#touch-dash-fan {
+  position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  background:conic-gradient(rgba(239,224,189,0.45) var(--dash-fan-deg, 0deg), rgba(0,0,0,0) 0deg);
+  opacity:0; transition:opacity 120ms linear;
+}
+#touch-dash.cooling #touch-dash-fan { opacity:1; }
+.touch-dash-label { position:relative; z-index:1; }
+/* The invisible hit area of the dash button: the drawn button keeps its
+   size, the finger gets >= 56 screen px (GDD 移动端方案). The base class
+   lives in index.html (it is shared with the menu buttons). */
+#touch-dash .vg-hit-area {
+  width:var(--hit-dash, 64px); height:var(--hit-dash, 64px);
+  border-radius:50%;
+  /* The target hangs off the inner corner: the button owns the screen
+     corner, so a centred hit area reaches past the edge of the screen on
+     a phone and half of the finger target is nowhere to be touched. */
+  left:auto; top:auto; right:0; bottom:0; transform:none;
+}
+/* The dash button keeps the "no gesture" rule: a finger that lands on it
+   must never scroll the page. The shared .vg-hit-area class allows a
+   vertical pan (that is what makes the option panels scrollable), so the
+   button states its own rule again. */
+#touch-dash .vg-hit-area { touch-action:none; }
 `
 
 function ensureStyle() {
@@ -65,8 +92,22 @@ export default class TouchControls extends Node {
     this._dash = document.createElement('button')
     this._dash.id = 'touch-dash'
     this._dash.type = 'button'
-    this._dash.textContent = '闪避'
     this._dash.setAttribute('data-action', 'touchDash')
+    // The label sits above the cooldown wedge: the button itself carries the
+    // button art as an inline background image, so the wedge needs its own
+    // element.
+    this._dashLabel = document.createElement('span')
+    this._dashLabel.className = 'touch-dash-label'
+    this._dashLabel.textContent = '闪避'
+    this._dash.appendChild(this._dashLabel)
+    // The invisible hit area: it grows with the UI scale so that a finger
+    // always hits 56 screen px, while the drawn button stays 64x64.
+    this._dashHit = document.createElement('div')
+    this._dashHit.className = 'vg-hit-area'
+    this._dash.appendChild(this._dashHit)
+    this._dashFan = document.createElement('div')
+    this._dashFan.id = 'touch-dash-fan'
+    this._dash.appendChild(this._dashFan)
     this.root.appendChild(this._dash)
 
     // The real icons replace the flat CSS shapes (assets/ui).
@@ -142,13 +183,29 @@ export default class TouchControls extends Node {
     })
     this._dashPending = false
 
+    this._updateDashCooldown()
     this._updateBasePosition()
+  }
+
+  /**
+   * The dash button shows its cooldown: it dims (`.cooling`) and a wedge
+   * shows the remaining time. The state is written every frame, not in a
+   * getter: a snapshot must never be the only thing that changes the DOM.
+   */
+  _updateDashCooldown() {
+    const player = this.sceneTree.nodes.get('player')
+    const remaining = Math.max(0, Number(player?.dashCooldownRemaining) || 0)
+    const total = Math.max(0.001, Number(player?.cfg?.dashCooldown) || 2.2)
+    const ratio = remaining > 0 ? Math.min(1, remaining / total) : 0
+    this._dash.classList.toggle('cooling', remaining > 0)
+    this._dash.style.setProperty('--dash-fan-deg', `${Math.round(ratio * 360)}deg`)
+    this._dashCooldownRatio = ratio
+    this._dashCooldownRemaining = remaining
   }
 
   runtimeState() {
     const player = this.sceneTree.nodes.get('player')
     const dashReady = !player || player.dashCooldownRemaining <= 0
-    this._dash.classList.toggle('cooling', !dashReady)
     return {
       touchDebug: {
         active: this._joystickPointerId !== null,
@@ -162,6 +219,9 @@ export default class TouchControls extends Node {
         dashPointerId: this._dashPointerId,
       },
       dashReady,
+      // The remaining cooldown of the dash button (0..1) and its seconds.
+      dashCooldownRatio: this._dashCooldownRatio ?? 0,
+      dashCooldownRemaining: this._dashCooldownRemaining ?? 0,
       joystickEnabled: this._joystickPointerId !== null,
     }
   }
@@ -296,15 +356,49 @@ export default class TouchControls extends Node {
     if (!player || !cam) return
     const world = player.getPhysicsObject()
     const view = cam.worldView
+    const logicalW = Number(this.scene?.game?.config?.width) || 960
     const logicalH = Number(this.scene?.game?.config?.height) || 540
     const x = (world.x - view.x) * cam.zoom
     const y = (world.y - view.y) * cam.zoom + logicalH * this.cfg.joystickVerticalOffsetRatio
-    this._basePos = { x, y }
-    this._base.style.left = `${x}px`
-    this._base.style.top = `${y}px`
+    // The base has to stay inside the safe area: it may never be covered by
+    // the notch, the rounded corners or the home indicator (GDD 安全区适配).
+    const clamped = this._clampToSafeArea(x, y, logicalW, logicalH)
+    this._basePos = { x: clamped.x, y: clamped.y }
+    this._base.style.left = `${clamped.x}px`
+    this._base.style.top = `${clamped.y}px`
     const max = this.cfg.joystickRadius
     const len = Math.hypot(this._vector.x, this._vector.y)
     const offset = len > 0 ? this._magnitude : 0
     this._knob.style.transform = `translate(${this._vector.x * offset}px, ${this._vector.y * offset}px)`
+  }
+
+  /**
+   * Keep the joystick base inside the safe area.
+   *
+   * The safe insets are published as CSS variables on the common ancestor of
+   * the DOM layers (see HUD._applySafeArea); they are read here in logical
+   * pixels.
+   */
+  _clampToSafeArea(x, y, logicalW, logicalH) {
+    const root = this.sceneTree.ui?.root
+    const style = root ? getComputedStyle(root) : null
+    const read = (name) => {
+      if (!style) return 0
+      const value = parseFloat(style.getPropertyValue(name))
+      return Number.isFinite(value) ? value : 0
+    }
+    const safeTop = read('--safe-top')
+    const safeRight = read('--safe-right')
+    const safeBottom = read('--safe-bottom')
+    const safeLeft = read('--safe-left')
+    const radius = this.cfg.joystickRadius
+    const minX = safeLeft + radius
+    const maxX = logicalW - safeRight - radius
+    const minY = safeTop + radius
+    const maxY = logicalH - safeBottom - radius
+    return {
+      x: Math.min(Math.max(x, minX), Math.max(minX, maxX)),
+      y: Math.min(Math.max(y, minY), Math.max(minY, maxY)),
+    }
   }
 }
