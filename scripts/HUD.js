@@ -10,12 +10,11 @@ const CSS = `
 #hud-root {
   position:absolute; inset:0; pointer-events:none;
   font-family:"Press Start 2P", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --safe-top:0px; --safe-right:0px; --safe-bottom:0px; --safe-left:0px;
 }
 #hud-root[hidden] { display:none; }
 #hud-timer {
   position:absolute; left:50%; transform:translateX(-50%);
-  top:calc(var(--safe-top) + 8px);
+  top:calc(var(--safe-top, 0px) + 8px);
   width:72px; height:72px; display:flex; align-items:center; justify-content:center;
 }
 #hud-timer svg { position:absolute; inset:0; width:72px; height:72px; }
@@ -35,9 +34,14 @@ const CSS = `
 }
 #hud-active-slots, #hud-passive-slots { position:absolute; display:flex; gap:6px; }
 /* Active row sits in the bottom-left corner; the passive row is lifted above
-   the touch dash button, which owns the bottom-right corner. */
-#hud-active-slots { left:calc(var(--safe-left) + 16px); bottom:calc(var(--safe-bottom) + 16px); }
-#hud-passive-slots { right:calc(var(--safe-right) + 16px); bottom:calc(var(--safe-bottom) + 88px); }
+   the touch dash button, which owns the bottom-right corner. The offset is
+   derived from the dash button size, so the row follows it when the button
+   grows on a phone (the touch target must stay >= 56 screen px). */
+#hud-active-slots { left:calc(var(--safe-left, 0px) + 16px); bottom:calc(var(--safe-bottom, 0px) + 16px); }
+#hud-passive-slots {
+  right:calc(var(--safe-right, 0px) + 16px);
+  bottom:calc(var(--safe-bottom, 0px) + var(--hit-dash, 64px) + 24px);
+}
 .hud-slot {
   width:34px; height:34px; border:1px solid rgba(42,31,22,0.65);
   background:rgba(24,18,12,0.35); display:flex; align-items:center; justify-content:center;
@@ -67,11 +71,11 @@ const CSS = `
   position:absolute; font-size:9px; line-height:1.4; color:#efe0bd;
   text-shadow:0 1px 0 rgba(0,0,0,0.85); letter-spacing:1px;
 }
-#hud-level { left:calc(var(--safe-left) + var(--hud-level-x, 8px)); top:calc(var(--safe-top) + var(--hud-level-y, 62px)); }
-#hud-kills { left:calc(var(--safe-left) + var(--hud-kills-x, 8px)); top:calc(var(--safe-top) + var(--hud-kills-y, 78px)); }
+#hud-level { left:calc(var(--safe-left, 0px) + var(--hud-level-x, 8px)); top:calc(var(--safe-top, 0px) + var(--hud-level-y, 62px)); }
+#hud-kills { left:calc(var(--safe-left, 0px) + var(--hud-kills-x, 8px)); top:calc(var(--safe-top, 0px) + var(--hud-kills-y, 78px)); }
 #hud-boss-bar {
   position:absolute; left:50%; transform:translateX(-50%);
-  top:calc(var(--safe-top) + var(--hud-bossbar-y, 84px));
+  top:calc(var(--safe-top, 0px) + var(--hud-bossbar-y, 84px));
   width:var(--hud-bossbar-width, 360px); height:var(--hud-bossbar-height, 12px);
   display:none; border:1px solid rgba(42,31,22,0.8); background:rgba(24,18,12,0.55);
 }
@@ -80,14 +84,14 @@ const CSS = `
 #hud-boss-bar .hud-boss-seg.is-empty { background:rgba(120,80,50,0.35); }
 #hud-boss-berserk {
   position:absolute; left:50%; transform:translateX(-50%);
-  top:calc(var(--safe-top) + var(--hud-bossberserk-y, 98px)); font-size:8px; color:#e0a870; display:none;
+  top:calc(var(--safe-top, 0px) + var(--hud-bossberserk-y, 98px)); font-size:8px; color:#e0a870; display:none;
   align-items:center; white-space:nowrap;
 }
 #hud-boss-berserk.is-visible { display:flex; }
 /* The boss phase name (监工 / 沙暴 / 深渊) sits right above the health bar. */
 #hud-boss-phase {
   position:absolute; left:var(--hud-bossphase-x, 270px); transform:translateX(-50%);
-  top:calc(var(--safe-top) + var(--hud-bossphase-y, 90px));
+  top:calc(var(--safe-top, 0px) + var(--hud-bossphase-y, 90px));
   font-size:9px; letter-spacing:3px; color:#e0a870; display:none;
   text-shadow:0 1px 0 rgba(0,0,0,0.9); white-space:nowrap;
 }
@@ -95,7 +99,7 @@ const CSS = `
 /* The sand storm safe zone: the player has to know where it is (Edge 14). */
 #hud-safezone {
   position:absolute; left:50%; transform:translateX(-50%);
-  top:calc(var(--safe-top) + var(--hud-safezone-y, 140px));
+  top:calc(var(--safe-top, 0px) + var(--hud-safezone-y, 140px));
   padding:4px 12px; font-size:9px; letter-spacing:1px; color:#9fd8e8;
   background:rgba(16,34,40,0.78); border:1px solid rgba(159,216,232,0.9);
   display:none; white-space:nowrap;
@@ -103,7 +107,7 @@ const CSS = `
 #hud-safezone.is-visible { display:block; }
 #hud-enemy-hint {
   position:absolute; left:50%; transform:translateX(-50%);
-  top:calc(var(--safe-top) + var(--hud-hint-y, 120px)); padding:4px 10px; font-size:9px;
+  top:calc(var(--safe-top, 0px) + var(--hud-hint-y, 120px)); padding:4px 10px; font-size:9px;
   color:#efe0bd; background:rgba(24,18,12,0.72); border:1px solid rgba(138,108,70,0.9);
   opacity:0; transition:opacity 180ms linear; pointer-events:none; white-space:nowrap;
 }
@@ -130,22 +134,33 @@ const CSS = `
   pointer-events:none; white-space:nowrap; opacity:0;
 }
 .hud-float.is-crit { color:#ffd66b; }
+/* The health pickup shows its number in the same green as the health bar,
+   so the player reads it as "life" and not as "experience". */
+.hud-float.is-heal { color:#7dff4d; }
 #hud-pause {
-  position:absolute; right:calc(var(--safe-right) + 12px); top:calc(var(--safe-top) + 12px);
+  position:absolute; right:calc(var(--safe-right, 0px) + 12px); top:calc(var(--safe-top, 0px) + 12px);
+  /* The drawn size never changes; the invisible hit area below grows. */
   width:44px; height:44px; pointer-events:auto; cursor:pointer;
   border:1px solid rgba(42,31,22,0.7); background:rgba(24,18,12,0.45); color:#efe0bd;
   font-size:14px; line-height:1; display:flex; align-items:center; justify-content:center;
+}
+#hud-pause .vg-hit-area {
+  width:var(--hit-pause, 44px); height:var(--hit-pause, 44px);
+  /* The pause button sits in the top right corner: the hit area grows
+     inwards (left / down) so that it never reaches over the top edge of
+     the screen, where a finger cannot reach it. */
+  left:auto; top:0; right:0; bottom:auto; transform:none;
 }
 #hud-pause:hover { background:rgba(70,52,32,0.7); }
 /* Portrait: the build rows become two vertical columns on the right edge,
    clear of the dash button in the bottom-right corner. */
 #hud-root.portrait #hud-active-slots,
 #hud-root.portrait #hud-passive-slots {
-  flex-direction:column; bottom:auto; top:calc(var(--safe-top) + 84px); left:auto;
+  flex-direction:column; bottom:auto; top:calc(var(--safe-top, 0px) + 84px); left:auto;
 }
-#hud-root.portrait #hud-passive-slots { right:calc(var(--safe-right) + 12px); }
-#hud-root.portrait #hud-active-slots { right:calc(var(--safe-right) + 54px); }
-#hud-root.portrait #hud-timer { top:calc(var(--safe-top) + 4px); }
+#hud-root.portrait #hud-passive-slots { right:calc(var(--safe-right, 0px) + 12px); }
+#hud-root.portrait #hud-active-slots { right:calc(var(--safe-right, 0px) + 54px); }
+#hud-root.portrait #hud-timer { top:calc(var(--safe-top, 0px) + 4px); }
 `
 
 function ensureStyle() {
@@ -182,8 +197,13 @@ export default class HUD extends Node {
 
     this.hpBar = this.getChild('HpBar')
     this.xpBar = this.getChild('XpBar')
+    this._buildBarPlates()
 
     this._safeProbe = document.createElement('div')
+    // A stable id: the probe is found by its id, not by the text of its
+    // style attribute (a test injects a padding into it, which replaces the
+    // env() shorthand and would make the probe unfindable).
+    this._safeProbe.id = 'vg-safe-probe'
     this._safeProbe.style.cssText = [
       'position:absolute', 'top:0', 'left:0', 'width:0', 'height:0',
       'visibility:hidden', 'pointer-events:none',
@@ -194,6 +214,7 @@ export default class HUD extends Node {
     window.addEventListener('resize', this._onResize)
     window.addEventListener('orientationchange', this._onResize)
     this._applySafeArea()
+    this._publishUiScale()
 
     this._hpRate = 1
     this._xpRate = 0
@@ -254,10 +275,15 @@ export default class HUD extends Node {
     // The status bars are Phaser objects, so they need their own visibility.
     this.hpBar?.container?.setVisible?.(visible)
     this.xpBar?.container?.setVisible?.(visible)
+    this._barPlates?.forEach((plate) => plate.setVisible(visible))
   }
 
   setPortraitLayout(portrait) {
     if (this.root) this.root.classList.toggle('portrait', !!portrait)
+    // The letterbox changes the size of the canvas box, so the UI scale has
+    // to be published again (the scene may be paused here: update() is not
+    // running).
+    this._publishUiScale()
   }
 
   /**
@@ -268,7 +294,8 @@ export default class HUD extends Node {
   spawnFloat(text, worldX, worldY, tone = 'xp') {
     const pos = this.worldToHud(worldX, worldY)
     if (!pos || !this.root) return null
-    const el = makeEl('div', tone === 'crit' ? 'hud-float is-crit' : 'hud-float', text)
+    const toneClass = tone === 'crit' ? ' is-crit' : (tone === 'heal' ? ' is-heal' : '')
+    const el = makeEl('div', `hud-float${toneClass}`, text)
     el.style.left = `${pos.x}px`
     el.style.top = `${pos.y}px`
     this.root.appendChild(el)
@@ -293,6 +320,14 @@ export default class HUD extends Node {
 
   update(dt = 0) {
     if (!this._ready) return
+    // The canvas box can change without a window resize event (the letterbox
+    // of the portrait mode, a scale mode change); the scale is republished
+    // only when it really changed.
+    this._publishUiScale()
+    // The quality tier can change while the game runs (the automatic
+    // downgrade, the pause menu): the screen-fixed Phaser objects have to
+    // follow the new render scale.
+    this._syncRenderScale()
     const player = this.sceneTree.nodes.get('player')
     if (player && this.hpBar) {
       this._hpRate = this.hpBar.setLeftRate(player.hp / Math.max(1, player.maxHp))
@@ -373,6 +408,10 @@ export default class HUD extends Node {
       floats: this._floats.length,
       hasTimer: !!this._digits,
       hasPauseButton: !!this._pauseButton,
+      // The safe area insets in logical pixels (the tests read them here).
+      safeArea: { ...(this._safeArea || { top: 0, right: 0, bottom: 0, left: 0 }) },
+      // The scale of the whole DOM layer (the touch targets use it).
+      uiScale: this._uiScale ?? 1,
     }
   }
 
@@ -381,6 +420,8 @@ export default class HUD extends Node {
     window.removeEventListener('orientationchange', this._onResize)
     this._safeProbe?.remove()
     this._safeProbe = null
+    this._barPlates?.forEach((plate) => plate.destroy())
+    this._barPlates = null
     this.root?.remove()
     this.root = null
   }
@@ -637,6 +678,10 @@ export default class HUD extends Node {
     btn.id = 'hud-pause'
     btn.type = 'button'
     btn.setAttribute('data-action', 'pauseToggle')
+    // The invisible hit area: the drawn button stays 44x44, the finger gets
+    // >= 44 screen px even when the whole UI is scaled down.
+    const hit = makeEl('div', 'vg-hit-area')
+    btn.appendChild(hit)
     btn.addEventListener('click', () => {
       this.sceneTree.nodes.get('overlay')?.togglePause?.()
     })
@@ -644,6 +689,12 @@ export default class HUD extends Node {
     this._pauseButton = btn
   }
 
+  /**
+   * The safe area insets and the UI scale are published on the common
+   * ancestor of every DOM layer (#game-container), not only on the HUD root:
+   * the touch controls, the menu overlays and the quality banner are siblings
+   * of the HUD and have to avoid the notch as well (GDD 安全区适配).
+   */
   _applySafeArea() {
     const canvas = this.scene?.game?.canvas
     if (!canvas || !this.root) return
@@ -655,15 +706,159 @@ export default class HUD extends Node {
     const right = parseFloat(probe.paddingRight) || 0
     const bottom = parseFloat(probe.paddingBottom) || 0
     const left = parseFloat(probe.paddingLeft) || 0
-    this.root.style.setProperty('--safe-top', `${top / scale}px`)
-    this.root.style.setProperty('--safe-right', `${right / scale}px`)
-    this.root.style.setProperty('--safe-bottom', `${bottom / scale}px`)
-    this.root.style.setProperty('--safe-left', `${left / scale}px`)
+    const targets = this._cssTargets()
+    for (const target of targets) {
+      target.style.setProperty('--safe-top', `${top / scale}px`)
+      target.style.setProperty('--safe-right', `${right / scale}px`)
+      target.style.setProperty('--safe-bottom', `${bottom / scale}px`)
+      target.style.setProperty('--safe-left', `${left / scale}px`)
+    }
+    this._safeArea = {
+      top: top / scale,
+      right: right / scale,
+      bottom: bottom / scale,
+      left: left / scale,
+    }
 
     // The status bars are Phaser objects, so they take the safe inset directly.
-    const safeTop = top / scale
-    if (this.hpBar?.container) this.hpBar.container.y = this.elements.hpBar.y + safeTop
-    if (this.xpBar?.container) this.xpBar.container.y = this.elements.xpBar.y + safeTop
+    this._applyScreenFixedLayout(top / scale)
+  }
+
+  /** The elements that receive the CSS variables (the UI root and the page). */
+  _cssTargets() {
+    const targets = []
+    const container = this._uiContainer()
+    if (container) targets.push(container)
+    if (document.documentElement && !targets.includes(document.documentElement)) {
+      targets.push(document.documentElement)
+    }
+    return targets
+  }
+
+  /** The box that holds the canvas and every DOM layer (#game-container). */
+  _uiContainer() {
+    const canvas = this.scene?.game?.canvas
+    return canvas?.parentElement || document.getElementById('game-container') || null
+  }
+
+  /**
+   * Publish the UI scale (the factor the DOM layers are scaled by).
+   *
+   * The canvas box is always 16:9, so the scale of the canvas, of the UI root
+   * and of the menu overlays is the same number:
+   *   S = min(containerW / 960, containerH / 540)
+   * The touch targets use it to keep their physical size on a phone
+   * (56 screen px for the dash button, 44 screen px for the menu buttons).
+   */
+  _publishUiScale() {
+    const container = this._uiContainer()
+    if (!container) return 1
+    const rect = container.getBoundingClientRect()
+    const logicalW = Number(this.scene?.game?.config?.width) || LOGICAL_WIDTH
+    const logicalH = Number(this.scene?.game?.config?.height) || LOGICAL_HEIGHT
+    if (rect.width <= 0 || rect.height <= 0) return 1
+    const scale = Math.min(rect.width / logicalW, rect.height / logicalH)
+    if (!Number.isFinite(scale) || scale <= 0) return 1
+    if (this._uiScale !== undefined && Math.abs(this._uiScale - scale) < 0.001) return scale
+    this._uiScale = scale
+    for (const target of this._cssTargets()) {
+      target.style.setProperty('--ui-scale', String(scale))
+    }
+    return scale
+  }
+
+  /**
+   * The dark plates behind the HP and XP bars.
+   *
+   * The bars are cropped textures drawn straight on the sand, so their border
+   * was invisible (GDD 玩家可见: the HP drop has to be readable). The plates
+   * are drawn with code, no new asset (prd 11).
+   */
+  _buildBarPlates() {
+    this._barPlates = []
+    const make = (cfg, depth) => {
+      if (!cfg) return null
+      const plate = this.scene.add.rectangle(
+        cfg.x, cfg.y, cfg.width, cfg.height, 0x140e08, 0.82,
+      )
+      plate.setStrokeStyle(1, 0xefe0bd, 0.45)
+      plate.setDepth(depth)
+      plate.setScrollFactor(0)
+      // The plates follow the HUD visibility (the HUD is hidden on the title
+      // screen).
+      plate.setVisible(false)
+      this._barPlates.push(plate)
+      return plate
+    }
+    this._hpPlate = make(this.elements.hpBar, 99)
+    this._xpPlate = make(this.elements.xpBar, 99)
+  }
+
+  /** Keep the plates under the bars (and below the safe area inset). */
+  _syncBarPlates(safeTop = 0) {
+    if (this._hpPlate) this._hpPlate.y = this.elements.hpBar.y + safeTop
+    if (this._xpPlate) this._xpPlate.y = this.elements.xpBar.y + safeTop
+  }
+
+  /**
+   * The shift of the screen-fixed Phaser objects.
+   *
+   * The quality tiers shrink the drawing buffer and zoom the camera to
+   * match (CameraRig.setRenderScale). Phaser maps a scroll-factor-0 object
+   * with `buffer = (x - width / 2) * zoom + width / 2`, so with a zoom
+   * below 1 the object no longer lands on its logical place: at
+   * renderScale 0.8 the HP bar sat 96 screen px right of and 54 px below
+   * where it belongs. The DOM HUD does not move (CSS positions it inside
+   * the canvas box), so the Phaser bars are moved back by the same amount.
+   */
+  _renderScaleShift() {
+    const rig = this.sceneTree?.nodes?.get('camera_rig')
+    const scale = Number(rig?.renderScale ?? 1)
+    if (!Number.isFinite(scale) || scale >= 1) return { dx: 0, dy: 0 }
+    const logicalW = Number(this.scene?.game?.config?.width) || LOGICAL_WIDTH
+    const logicalH = Number(this.scene?.game?.config?.height) || LOGICAL_HEIGHT
+    return {
+      dx: (logicalW / 2) * (scale - 1),
+      dy: (logicalH / 2) * (scale - 1),
+    }
+  }
+
+  /**
+   * Put the screen-fixed Phaser objects (the HP / XP bars and their plates)
+   * on their place: the logical position from elements.json, plus the safe
+   * area inset, plus the shift the render scale adds.
+   */
+  _applyScreenFixedLayout(safeTop = this._safeArea?.top ?? 0) {
+    const shift = this._renderScaleShift()
+    this._appliedShift = shift
+    const hp = this.elements?.hpBar
+    const xp = this.elements?.xpBar
+    if (this.hpBar?.container && hp) {
+      this.hpBar.container.x = hp.x + shift.dx
+      this.hpBar.container.y = hp.y + safeTop + shift.dy
+    }
+    if (this.xpBar?.container && xp) {
+      this.xpBar.container.x = xp.x + shift.dx
+      this.xpBar.container.y = xp.y + safeTop + shift.dy
+    }
+    if (this._hpPlate && hp) {
+      this._hpPlate.x = hp.x + shift.dx
+      this._hpPlate.y = hp.y + safeTop + shift.dy
+    }
+    if (this._xpPlate && xp) {
+      this._xpPlate.x = xp.x + shift.dx
+      this._xpPlate.y = xp.y + safeTop + shift.dy
+    }
+  }
+
+  /** Move the screen-fixed objects when the render scale changed. */
+  _syncRenderScale() {
+    const shift = this._renderScaleShift()
+    const applied = this._appliedShift
+    if (applied
+      && Math.abs(applied.dx - shift.dx) < 0.01
+      && Math.abs(applied.dy - shift.dy) < 0.01) return
+    this._applyScreenFixedLayout()
   }
 }
 

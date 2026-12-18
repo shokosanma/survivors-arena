@@ -4,9 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>深渊狩猎 · Survivors Arena</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+  <!-- The pixel font is vendored locally (engine/vendor/fonts) so the HUD keeps its
+       look on a phone whose network cannot reach Google Fonts. -->
+  <style>
+    @font-face {
+      font-family: 'Press Start 2P';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url('engine/vendor/fonts/press-start-2p-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: 'Press Start 2P';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url('engine/vendor/fonts/press-start-2p-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+  </style>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { height: 100%; }
@@ -24,10 +41,57 @@
       box-shadow: 0 0 40px rgba(0,0,0,0.6);
     }
     #game-container { position: relative; }
+    /* --- the DOM layers share one scale factor ---
+       The canvas box is always 16:9, so the UI root (#vibegame-ui) and the
+       menu overlays are scaled by the same number S. HUD._publishUiScale()
+       overwrites --ui-scale on this element at runtime.
+
+       The variables below size the **invisible hit areas**, not the drawn
+       buttons: the drawing keeps its size (the player knows this interface),
+       the hit area grows so that a finger always hits >= 56 / 44 screen px
+       (GDD 移动端方案: 触摸区是物理尺寸). */
+    #game-container {
+      --ui-scale: 1;
+      /* The +1px is the rounding margin: the browser snaps a layout box to
+         1/64 px, so a hit area of exactly 56 / var(--ui-scale) measures
+         55.99 screen px on a phone and would miss the GDD floor by a
+         hair. One logical px of margin makes the floor hold on every
+         device. */
+      --hit-dash: max(64px, calc(56px / var(--ui-scale, 1) + 1px));
+      --hit-menu: max(46px, calc(44px / var(--ui-scale, 1) + 1px));
+      --hit-pause: max(44px, calc(44px / var(--ui-scale, 1) + 1px));
+      /* The vertical gap of the menu buttons has to keep the hit areas of
+         two neighbours apart (the hit area is taller than the drawn button). */
+      --menu-gap: max(16px, calc(44px / var(--ui-scale, 1) + 1px - 46px));
+    }
     #game-container canvas { display: block; }
 
+    /* The invisible hit area of a button: it grows with the UI scale so that
+       a finger always hits 44 / 56 screen px, while the drawn button keeps
+       its size. It is a real element (a pseudo element cannot be measured),
+       it lives inside the button, so a click on it bubbles into the button's
+       own listener. */
+    .vg-hit-area {
+      position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+      background:transparent; border:0; outline:0; box-shadow:none;
+      pointer-events:auto;
+      /* pan-y, not none: the hit area covers the whole button, and a
+         touch-action of "none" would tell the browser to give up every
+         gesture that starts on a button - including the vertical pan that
+         scrolls an overflowing option panel. The effective touch-action is
+         the intersection of the element and all of its ancestors, so the
+         dash button (whose parent is "none") still swallows the gesture. */
+      touch-action:pan-y;
+      width:100%; height:var(--hit-menu, 46px);
+    }
+
     /* --- overlay skin (GameOverlayModule restyles its own inline styles) --- */
-    .vg-menu-list { display:flex; flex-direction:column; gap:10px; align-items:center; width:100%; }
+    /* The gap grows with the hit area (--menu-gap), so two neighbouring hit
+       areas never overlap. The buttons themselves keep their size. */
+    .vg-menu-list {
+      display:flex; flex-direction:column; gap:var(--menu-gap, 16px);
+      align-items:center; width:100%;
+    }
     .vg-stat-box { display:flex; flex-direction:column; gap:6px; width:100%; margin:10px 0 14px; }
     .vg-stat-row {
       display:flex; justify-content:space-between; width:100%;
@@ -47,9 +111,22 @@
     #upgrade-overlay {
       position:absolute; inset:0; z-index:40;
       background:rgba(14,10,6,0.86);
-      display:flex; align-items:center; justify-content:center;
+      /* The three cards are taller than a phone screen in the portrait
+         degrade mode, so the overlay itself is the scroll container.
+         align-items:flex-start + margin:auto on the stage keeps the cards
+         centred while they fit and pins them to the top while they do not
+         (the header must never be cut off). */
+      display:flex; align-items:flex-start; justify-content:center;
+      overflow-y:auto; overflow-x:hidden;
+      overscroll-behavior:contain;
+      -webkit-overflow-scrolling:touch;
+      touch-action:pan-y;
+      /* The upgrade cards are not scaled, so they have to avoid the notch,
+         the rounded corners and the home indicator themselves (prd 7). */
+      padding:max(env(safe-area-inset-top,0px), 8px) max(env(safe-area-inset-right,0px), 8px)
+              max(env(safe-area-inset-bottom,0px), 8px) max(env(safe-area-inset-left,0px), 8px);
     }
-    .up-stage { text-align:center; }
+    .up-stage { text-align:center; margin:auto; max-width:100%; }
     .up-header { margin-bottom:18px; }
     .up-eyebrow { font-size:8px; letter-spacing:3px; color:#e0a870; margin-bottom:8px; }
     .up-title {
@@ -57,9 +134,11 @@
       text-shadow:0 2px 0 rgba(0,0,0,0.9);
     }
     .up-subtitle { font-size:9px; line-height:1.7; color:#c9b58c; margin-bottom:0; }
-    .up-cards { display:flex; gap:14px; justify-content:center; margin-bottom:18px; }
+    /* The cards wrap on a narrow screen instead of running out of the
+       overlay: three 180px cards never fit into a 390px phone. */
+    .up-cards { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; margin-bottom:18px; }
     .up-card {
-      width:180px; min-height:150px; padding:14px 12px 12px;
+      width:180px; max-width:100%; min-width:0; min-height:150px; padding:14px 12px 12px;
       background:linear-gradient(180deg,#2a1f16 0%,#1d160f 100%);
       border:2px solid #5a4c38; cursor:pointer; color:#ddd;
       transition:transform 0.12s, box-shadow 0.12s, border-color 0.12s;
@@ -96,7 +175,11 @@
     .up-card.is-active { border-color:#efe0bd; box-shadow:0 0 16px rgba(239,224,189,0.55); }
 
     /* --- title background: a real sideways drifting silhouette band --- */
-    .vg-drift { position:absolute; inset:0; overflow:hidden; z-index:0; }
+    /* The drift band is decoration only: it sits on top of the UI layer
+       (the menu outer is z-index 20, the UI root is 10), so it must not
+       eat the pointer - otherwise the dash button under it stops
+       responding to a finger. */
+    .vg-drift { position:absolute; inset:0; overflow:hidden; z-index:0; pointer-events:none; }
     .vg-drift-strip {
       position:absolute; left:-50%; top:0; width:200%; height:100%;
       background-image:
@@ -116,11 +199,21 @@
       to   { transform: translate3d(-462px, 0, 0); }
     }
   </style>
-  <!-- crossorigin="anonymous" lets the browser surface full stack traces from
+  <!-- Phaser is vendored locally (engine/vendor/phaser.min.js) so the game also
+       runs on a phone whose network cannot reach a public CDN: the page is
+       served over the LAN and must not depend on the outside world.
+       crossorigin="anonymous" lets the browser surface full stack traces from
        Phaser instead of collapsing them into "Script error." (CORS rule for
        cross-origin scripts). Without it, runtime errors thrown inside Phaser
        are unobservable, which has caused multi-agent misdiagnosis. -->
-  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js" crossorigin="anonymous"></script>
+  <script src="engine/vendor/phaser.min.js" crossorigin="anonymous"></script>
+  <script>
+    // Fallback for a deployment that strips the vendored copy: keep the CDN as
+    // a last resort instead of booting into a blank page.
+    if (!window.Phaser) {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js" crossorigin="anonymous"><\/script>');
+    }
+  </script>
   <!-- appBasePath is intentionally left undefined here. A deployment server
        may inject it (see .vibegame/spec/engine/deployment.md); when it does
        not, the boot entry derives it from the page URL so the game also runs
@@ -151,6 +244,13 @@
 
     // Logical resolution is fixed at 960x540; the DOM only provides the box.
     // Sizes are computed in JS pixels - no vw/vh, no position:fixed.
+    //
+    // The Phaser Scale Manager re-lays the canvas out on a window resize
+    // only. The portrait letterbox changes the container box without one,
+    // so the canvas would keep its old size and overflow the frame. A
+    // resize event tells the engine to recompute it. The guard keeps the
+    // event from looping (layout -> resize -> layout -> ...).
+    let lastCanvasBox = '';
     function layout() {
       const availW = document.documentElement.clientWidth
       const availH = document.documentElement.clientHeight
@@ -171,6 +271,11 @@
       frame.style.height = `${frameH}px`
       container.style.width = `${canvasW}px`
       container.style.height = `${canvasH}px`
+      const canvasBox = `${canvasW}x${canvasH}`
+      if (canvasBox !== lastCanvasBox) {
+        lastCanvasBox = canvasBox
+        window.dispatchEvent(new Event('resize'))
+      }
     }
 
     window.__vibegameSetPortraitMode = (enabled) => {

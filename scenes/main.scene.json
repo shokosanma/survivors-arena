@@ -109,6 +109,16 @@
                 "width": 220,
                 "height": 14
               },
+              "tintStops": [
+                { "rate": 1.0, "color": "#7dff4d" },
+                { "rate": 0.3, "color": "#ffe14d" },
+                { "rate": 0.15, "color": "#ff5a3c" }
+              ],
+              "outline": {
+                "color": "#2a1a10",
+                "width": 2,
+                "alpha": 0.95
+              },
               "leftRate": 1
             }
           },
@@ -135,6 +145,14 @@
               "slotSize": {
                 "width": 220,
                 "height": 8
+              },
+              "tintStops": [
+                { "rate": 1.0, "color": "#7ef2ff" }
+              ],
+              "outline": {
+                "color": "#0e2830",
+                "width": 2,
+                "alpha": 0.9
               },
               "leftRate": 0
             }

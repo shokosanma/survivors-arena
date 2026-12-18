@@ -421,6 +421,7 @@ export default class OverlayMenus extends GameOverlayModule {
         continue
       }
       this._skin(id, outer, panel)
+      this._bindDelegatedActions(id, outer)
 
       const buttons = Array.from(panel.querySelectorAll('button'))
       if (buttons.length) {
@@ -506,6 +507,25 @@ export default class OverlayMenus extends GameOverlayModule {
     panel.style.minHeight = '260px'
     panel.style.maxHeight = '92%'
     panel.style.overflowY = 'auto'
+    // The panel is the scroll container of the option screens (the starter
+    // skill panel alone is taller than a phone screen). `overscroll-behavior`
+    // keeps the gesture inside the panel, and `pan-y` tells the browser that
+    // a vertical drag over a button scrolls the panel instead of being
+    // swallowed by the button.
+    panel.style.overscrollBehavior = 'contain'
+    panel.style.webkitOverflowScrolling = 'touch'
+    panel.style.touchAction = 'pan-y'
+    // The engine skin centres the panel content with `justify-content:
+    // center`. When the content is taller than the panel, that pushes the
+    // top of the content above the scroll origin: the first button ends up
+    // clipped and cannot be scrolled to - on a phone the option screens are
+    // exactly that tall, so 「开始狩猎」 and the sub panel buttons were
+    // unreachable. `safe center` falls back to the start alignment as soon
+    // as the content overflows; the fallback keeps old browsers usable.
+    panel.style.justifyContent = 'safe center'
+    if (getComputedStyle(panel).justifyContent === 'center') {
+      panel.style.justifyContent = 'flex-start'
+    }
 
     const title = panel.querySelector('h2')
     if (title) {
@@ -532,7 +552,10 @@ export default class OverlayMenus extends GameOverlayModule {
   _styleButton(button) {
     button.style.width = '240px'
     button.style.height = '46px'
-    button.style.minHeight = '44px'
+    // The drawn size never changes (the player knows this interface). The
+    // invisible hit area below grows with the UI scale instead.
+    button.style.minHeight = '46px'
+    button.style.position = 'relative'
     button.style.background = '#4a3826'
     button.style.border = '1px solid #8a6c46'
     button.style.borderRadius = '4px'
@@ -543,6 +566,35 @@ export default class OverlayMenus extends GameOverlayModule {
     button.style.cursor = 'pointer'
     button.style.display = 'block'
     button.style.marginBottom = '6px'
+    this._addHitArea(button)
+  }
+
+  /**
+   * Set the label of a button without losing its hit area.
+   *
+   * `textContent` wipes every child of the button - including the invisible
+   * hit area, which is why the refreshed entries would lose their finger
+   * sized target.
+   */
+  _setButtonLabel(button, text) {
+    button.textContent = text
+    this._addHitArea(button)
+  }
+
+  /**
+   * The invisible hit area of a menu button.
+   *
+   * The drawn button keeps its size (240x46), the hit area grows with the UI
+   * scale so that a finger always hits >= 44 screen px (GDD 移动端方案: the
+   * touch area is a physical size). It is a real element inside the button,
+   * so a click on it bubbles into the button's own listener.
+   */
+  _addHitArea(button) {
+    if (button.querySelector('.vg-hit-area')) return
+    const hit = document.createElement('div')
+    hit.className = 'vg-hit-area'
+    hit.setAttribute('aria-hidden', 'true')
+    button.appendChild(hit)
   }
 
   /** Title background: a real sideways drifting silhouette band (CSS keyframes). */
@@ -788,7 +840,7 @@ export default class OverlayMenus extends GameOverlayModule {
     const tier = manager?.getQualityTier?.() || 'auto'
     const label = QUALITY_TIERS.find((t) => t.id === tier)?.label || tier
     for (const button of this._qualityButtons.values()) {
-      button.textContent = `画质档位 · ${label}`
+      this._setButtonLabel(button, `画质档位 · ${label}`)
     }
     for (const box of this._qualityPanels.values()) {
       for (const button of box.querySelectorAll('button[data-quality-tier]')) {
@@ -837,13 +889,13 @@ export default class OverlayMenus extends GameOverlayModule {
     const info = manager?.getDifficultyTierInfo?.() || { id: 'normal', label: '拾荒', desc: '' }
     for (const box of this._difficultyPanels.values()) {
       const entry = box.parentElement?.querySelector('button[data-action="openDifficulty"]')
-      if (entry) entry.textContent = `难度档位 · ${info.label}`
+      if (entry) this._setButtonLabel(entry, `难度档位 · ${info.label}`)
       for (const button of box.querySelectorAll('button[data-difficulty-tier]')) {
         const active = button.dataset.difficultyTier === info.id
         button.style.background = active ? '#6b5334' : '#4a3826'
         button.style.borderColor = active ? '#efe0bd' : '#8a6c46'
         const tier = button.dataset.difficultyTier
-        button.textContent = manager?.getDifficultyTierInfo?.(tier)?.label || tier
+        this._setButtonLabel(button, manager?.getDifficultyTierInfo?.(tier)?.label || tier)
       }
       const desc = box.querySelector('.vg-sub-desc')
       if (desc) desc.textContent = info.desc || ''
@@ -856,7 +908,7 @@ export default class OverlayMenus extends GameOverlayModule {
     const info = manager?.getStarterSkillInfo?.() || { selection: 'random', label: '随机' }
     for (const box of this._starterPanels.values()) {
       const entry = box.parentElement?.querySelector('button[data-action="openStarterSkill"]')
-      if (entry) entry.textContent = `初始技能 · ${info.label}`
+      if (entry) this._setButtonLabel(entry, `初始技能 · ${info.label}`)
       for (const button of box.querySelectorAll('button[data-starter-skill]')) {
         const active = button.dataset.starterSkill === info.selection
         button.style.background = active ? '#6b5334' : '#4a3826'
@@ -870,7 +922,7 @@ export default class OverlayMenus extends GameOverlayModule {
     const audio = this.sceneTree?.nodes?.get('audio_manager')
     const muted = !!audio?.muted
     for (const button of this._muteButtons.values()) {
-      button.textContent = muted ? '音效 · 关' : '音效 · 开'
+      this._setButtonLabel(button, muted ? '音效 · 关' : '音效 · 开')
       button.dataset.muted = muted ? '1' : '0'
     }
   }
@@ -1029,8 +1081,38 @@ export default class OverlayMenus extends GameOverlayModule {
     if (typeof btn.action === 'string') {
       button.dataset.action = btn.action
     }
+    // The base module binds its own click listener to this button, so the
+    // delegated listener of the menu must not handle it a second time.
+    button.dataset.vgBound = '1'
     if (btn.label) button.dataset.label = btn.label
     return button
+  }
+
+  /**
+   * One delegated click listener per menu.
+   *
+   * The buttons of the sub panels (difficulty / starter skill / quality and
+   * their "back" buttons) are built with `document.createElement`, so they
+   * never went through `_makeButton()` and had no listener at all: on a
+   * phone the player could not pick a difficulty (prd 8). The delegation
+   * catches every button with a `data-action`, so a new sub panel cannot
+   * forget its listener again (Edge 19).
+   */
+  _bindDelegatedActions(menuId, outer) {
+    if (!outer || this._delegatedMenus?.has(menuId)) return
+    const handler = (event) => {
+      const button = event.target?.closest?.('button[data-action]')
+      if (!button) return
+      // The buttons of the menu config already have their own listener.
+      if (button.dataset.vgBound === '1') return
+      const action = button.dataset.action
+      if (!action) return
+      event.preventDefault()
+      this._handleAction(menuId, action)
+    }
+    outer.addEventListener('click', handler)
+    if (!this._delegatedMenus) this._delegatedMenus = new Map()
+    this._delegatedMenus.set(menuId, handler)
   }
 
   runtimeState() {
@@ -1057,6 +1139,12 @@ export default class OverlayMenus extends GameOverlayModule {
   destroy() {
     window.removeEventListener('keydown', this._onEscape)
     window.removeEventListener('resize', this._onResize)
+    if (this._delegatedMenus) {
+      for (const [menuId, handler] of this._delegatedMenus) {
+        this._menuDivs.get(menuId)?.div?.removeEventListener('click', handler)
+      }
+      this._delegatedMenus.clear()
+    }
     super.destroy()
   }
 
@@ -1074,6 +1162,13 @@ export default class OverlayMenus extends GameOverlayModule {
     const scale = Math.min(rect.width / logicalW, rect.height / logicalH)
     for (const entry of this._menuDivs.values()) {
       const outer = entry.div
+      if (entry.config.id === 'portrait') {
+        // The portrait mask is a full screen guidance layer (GDD 移动端方案):
+        // it must not be squeezed into the letterboxed canvas box, otherwise
+        // the player sees a 390x219 strip with unreadable 19px buttons.
+        this._applyPortraitMaskLayout(outer)
+        continue
+      }
       outer.style.inset = 'auto'
       outer.style.left = '0px'
       outer.style.top = '0px'
@@ -1082,5 +1177,40 @@ export default class OverlayMenus extends GameOverlayModule {
       outer.style.transformOrigin = '0 0'
       outer.style.transform = `scale(${scale})`
     }
+  }
+
+  /**
+   * The portrait mask fills the viewport.
+   *
+   * It is a device level layer, not a part of the 960x540 game surface, so
+   * it is not scaled with the canvas: its buttons keep their physical size
+   * (>= 44 screen px) on every device.
+   */
+  _applyPortraitMaskLayout(outer) {
+    outer.style.position = 'fixed'
+    outer.style.inset = '0px'
+    outer.style.left = ''
+    outer.style.top = ''
+    outer.style.width = '100%'
+    outer.style.height = '100%'
+    outer.style.transform = 'none'
+    outer.style.transformOrigin = '0 0'
+    // The mask is opaque: the squeezed HUD behind it must not distract.
+    outer.style.background = 'rgba(14,10,6,0.96)'
+    outer.style.backdropFilter = 'none'
+    const panel = outer.firstElementChild
+    if (!panel) return
+    panel.style.width = 'min(560px, 90vw)'
+    panel.style.height = 'auto'
+    panel.style.maxHeight = '92vh'
+    panel.style.minHeight = '0'
+    panel.style.padding = '20px 16px'
+    // The mask can be taller than a short phone screen: it scrolls like the
+    // other overlays (GDD《覆盖层必须能上下滚动》).
+    panel.style.overflowY = 'auto'
+    panel.style.overscrollBehavior = 'contain'
+    panel.style.touchAction = 'pan-y'
+    // The buttons keep the shared touch target formula (44 screen px), so
+    // they stay finger sized even when the layer itself is scaled.
   }
 }

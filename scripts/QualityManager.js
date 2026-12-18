@@ -89,7 +89,10 @@ export default class QualityManager extends Node {
     this._sampleFrames += 1
     if (this._sampleTime < 1) return
 
-    const fps = this._sampleFrames / this._sampleTime
+    // The measured frame rate; a test can force a value to drive the
+    // downgrade (the headless browser never drops below 60fps).
+    const fps = this._forcedFps ?? (this._sampleFrames / this._sampleTime)
+    this._lastFps = fps
     this._sampleTime = 0
     this._sampleFrames = 0
 
@@ -112,7 +115,23 @@ export default class QualityManager extends Node {
     this._showBanner(`画质已降至 ${labelOf(this.effectiveTier)} · 可在暂停菜单锁定档位`)
   }
 
+  /**
+   * Force the frame rate the automatic sampler sees (tests only).
+   *
+   * `null` restores the real measurement.
+   */
+  debugForceFps(fps) {
+    if (fps === null || fps === undefined) {
+      this._forcedFps = null
+      return null
+    }
+    const value = Number(fps)
+    this._forcedFps = Number.isFinite(value) ? value : null
+    return this._forcedFps
+  }
+
   runtimeState() {
+    const auto = this.settings?.quality?.auto || {}
     return {
       tier: this.tier,
       effectiveTier: this.effectiveTier,
@@ -120,6 +139,15 @@ export default class QualityManager extends Node {
       params: { ...this.params },
       renderScaleApplied: this._renderScaleApplied,
       autoDowngrades: this._autoDowngrades,
+      // The automatic sampling: the thresholds and the counter of the
+      // consecutive low seconds.
+      fpsThreshold: auto.fpsThreshold ?? 24,
+      sampleSeconds: auto.sampleSeconds ?? 3,
+      lowSeconds: this._lowSeconds,
+      forcedFps: this._forcedFps ?? null,
+      lastFps: this._lastFps ?? null,
+      bannerText: this._banner?.textContent || '',
+      bannerVisible: this._banner?.style.display === 'block',
     }
   }
 

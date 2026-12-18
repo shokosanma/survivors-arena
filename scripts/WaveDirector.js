@@ -168,6 +168,12 @@ export default class WaveDirector extends Node {
     this._summoned = []
     this._suppressSplit = false
     this._orbHomingFrames = 0
+    // The platform is read again when the fight starts: the title screen
+    // pauses the world, so the per-frame refresh in update() never runs
+    // while the menu is open. A device that reports its touch points late
+    // (or a browser profile that changes) must still get the phone budget
+    // for the fight it is about to play.
+    this._refreshPlatform()
     this.active = true
     this._applyPhase()
   }
