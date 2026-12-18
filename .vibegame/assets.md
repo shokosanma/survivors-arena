@@ -199,4 +199,4 @@ pivot 一律按图形自身的旋转 / 接触点定，不套用画布中心：
 - `index.html` 在没有被服务器注入 `window.__APP_CONFIG__.appBasePath` 时，从页面 URL 自动推导前缀，
   因此同一份包在域名根目录与子路径下都能跑。服务器若要注入，在 boot 之前写 `window.__APP_CONFIG__` 即可。
 - 必须用 HTTP 静态托管，不能用 `file://` 直接打开（ES modules 与 `fetch` JSON 受 CORS 限制）。
-- Phaser 3.80.1 走 jsdelivr CDN，运行时需要外网；需要完全离线时把 `phaser.min.js` vendor 到本地再改 `index.html` 的 `<script src>`。
+- Phaser 3.80.1 已 vendor 到 `engine/vendor/phaser.min.js`（本地优先，jsdelivr 仅作兜底），运行时**不依赖外网**，手机走局域网即可开玩。
