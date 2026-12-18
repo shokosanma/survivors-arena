@@ -23,6 +23,7 @@
     "assets/manifest.json"
   ],
   "releaseExtraRoots": [
+    ".nojekyll",
     "entities/",
     "modules/",
     "assets/audio/"
