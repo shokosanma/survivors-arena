@@ -10,6 +10,7 @@ always produces the same state.
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -95,6 +96,18 @@ class Runtime:
             return result.get("entries", [])
         return []
 
+    def network(self):
+        """The requests the browser made (the runtime records them).
+
+        The Resource Timing API is not usable in the harness: the fake clock
+        replaces `performance.getEntries*` with a no-op, so the entry list is
+        always empty.  The network log of the runtime is the honest source.
+        """
+        result = self._request("GET", "network")
+        if isinstance(result, dict):
+            return result.get("entries", [])
+        return []
+
     def lock_skill(self, skill_id):
         """Lock a skill (level 0) and park its cooldown.
 
@@ -147,14 +160,96 @@ class Runtime:
             % (menu, action)
         )
 
-    def refresh(self):
-        """Reload the page and wait until the game is ready again."""
-        return self._request("POST", "refresh")
+    def real_click(self, selector, index=0):
+        """Click a real DOM element and let the page's own listener run.
+
+        Runtime control installs a capture-phase blocker for click events
+        (engine/RuntimeClock.js) so injected input stays deterministic. The
+        blocker lets the event through while `clock.dispatching` is raised,
+        exactly like touch_pointer() does for synthetic pointer events.
+
+        This is the only way to prove that a menu button is really wired: the
+        `_handleAction()` shortcut of press() runs the handler without the
+        button, so a button without a listener still looks like it works.
+        """
+        return self.eval(
+            """
+            const nodes = document.querySelectorAll(%s);
+            if (!nodes.length) return 'NO_NODE';
+            const el = nodes[%d];
+            if (!el) return 'NO_NODE';
+            const clock = window.__vibegameClock;
+            clock.dispatching = true;
+            el.click();
+            clock.dispatching = false;
+            return 'clicked';
+            """ % (json.dumps(selector), int(index))
+        )
+
+    def real_click_text(self, menu, label):
+        """Click the button with this label inside a menu (a real DOM click).
+
+        Returns 'NO_NODE' when no button of that menu carries the label, so a
+        renamed button fails loudly instead of silently clicking nothing.
+        """
+        return self.eval(
+            """
+            const root = document.querySelector('#vg-menu-%s-outer');
+            const scope = root || document;
+            const wanted = %s;
+            const buttons = Array.from(scope.querySelectorAll('button'));
+            const button = buttons.find(b => (b.textContent || '').trim() === wanted)
+                || buttons.find(b => (b.textContent || '').trim().includes(wanted));
+            if (!button) return 'NO_NODE';
+            const clock = window.__vibegameClock;
+            clock.dispatching = true;
+            button.click();
+            clock.dispatching = false;
+            return 'clicked';
+            """ % (menu, json.dumps(label))
+        )
+
+    def refresh(self, attempts=3):
+        """Reload the page and wait until the game is ready again.
+
+        The reload boots the whole game in a software renderer, so on a
+        loaded machine the broker can give up before the runtime clock is
+        up ("Runtime clock initialization did not complete"). The refresh is
+        therefore retried a few times - the game time never moves during the
+        wait, so a retry cannot change the result of a test.
+        """
+        last = None
+        for attempt in range(attempts):
+            try:
+                return self._request("POST", "refresh")
+            except RuntimeError as err:
+                last = err
+                if attempt + 1 < attempts:
+                    time.sleep(2)
+        if last is not None:
+            raise last
+        return None
 
     def reset(self):
-        """Reload the page and take runtime control, so a suite starts clean."""
+        """Reload the page and take runtime control, so a suite starts clean.
+
+        The difficulty tier lives in the browser storage, not in the game
+        state: a suite that clicks 行沙 on the title screen would otherwise
+        change the numbers of every suite that runs after it (the sandbox
+        tier scales the damage and the experience). The design baseline is
+        restored here, so every suite starts from the same baseline.
+        """
         self.refresh()
         self.activate()
+        try:
+            self.eval(
+                "sceneTree.nodes.get('game_manager').setDifficultyTier('normal');"
+                " return 'ok';"
+            )
+        except RuntimeError:
+            # A boot that is not ready yet is not a failure: the next reset
+            # (or the suite itself) pins the tier again.
+            pass
 
     def touch_pointer(self, pointer_id, phase, lx, ly, target="touch-zone-left"):
         """Dispatch one synthetic pointer event on a touch control.

@@ -80,6 +80,12 @@ def card_face():
 
 rt.reset()
 
+# The difficulty tier lives in the browser storage and the mobile suite
+# clicks 行沙 on the title screen: pin the design baseline here, so the
+# experience numbers below are the design numbers (xpScale 1.0) and not the
+# sandbox tier (xpScale 1.15).
+rt.eval("sceneTree.nodes.get('game_manager').setDifficultyTier('normal'); return 'ok';")
+
 print("== the four new nodes are wired ==")
 nodes = rt.eval(
     "const ids = ['progression', 'build_state', 'skill_system', 'upgrade_choice'];"
