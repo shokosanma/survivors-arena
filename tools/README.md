@@ -93,3 +93,55 @@ VibeGame 的 artist 规范里，`gpt-image-1/1.5` 是原生透明背景，`gpt-i
   会被 shim 等比缩到 2048 以内。
 - MiniMax 没有 OpenAI 的 `quality` 参数，`--quality` 会被 shim 忽略。
 - 每次出图约 15–20 秒；`rmbg --agent` 另需 3–5 分钟（VLM 迭代收敛）。
+
+## `archive_agent_transcripts.py` — 子 agent 对话记录归档
+
+把**当前项目**下超过 N 天的子 agent 对话记录从活跃位置搬进归档区。
+归档不删文件，只移动，并留 manifest，随时可整批还原。
+
+### 覆盖范围
+
+| 来源 | 路径 |
+|---|---|
+| Claude 主 transcript | `~/.claude/projects/<项目 slug>/<session>.jsonl` |
+| Claude 子 agent transcript | `~/.claude/projects/<项目 slug>/<session>/subagents/*.jsonl` |
+| Claude session 摘要 | `~/.claude/projects/<项目 slug>/<session>/session-memory/*.md` |
+| Codex rollout | `~/.codex/sessions/**/rollout-*.jsonl`（`cwd` == 项目根才算） |
+
+判定粒度是**单个文件**：mtime 超过阈值就搬走，同一会话里新旧的记录会分开存放。
+`~/.claude/projects/<slug>/memory/` 是笔记不是对话，不动。
+
+### 归档位置
+
+```
+.vibegame/logs/archive/agent-transcripts/<YYYY-MM>/
+  home/shoko/.claude/projects/<slug>/...
+  home/shoko/.codex/sessions/2026/11/03/...
+  manifest.jsonl      # 一行一条：原路径 / 归档路径 / 大小 / mtime
+  README.md
+```
+
+路径**镜像源绝对路径**。这不是洁癖：Dashboard 用 `'.codex/sessions/' in path`
+判断一个文件是不是 Codex rollout，归档路径里丢掉这一段，Codex 的历史会被
+按 Claude 格式解析，聊天记录渲染成空。
+
+### 安全约束
+
+- **正在被进程写入的文件不搬**（扫 `/proc/*/fd`）。
+- **仍挂在团队里的 session 留软链接**：原路径依然可读，
+  `claude --resume <id>`、`vibegame lead log`、Dashboard 都不受影响；
+  运行中的 agent 继续写同一个 inode，归档目录跟着长。
+- 归档后同步 `dashboard.db` 的 `transcript_path`，历史会话仍能读。
+  少数 session 的主 transcript 早年就被 Claude Code 删掉了，这类改指归档的
+  `session-memory/summary.md`。
+
+### 用法
+
+```sh
+python3 tools/archive_agent_transcripts.py --days 3 --dry-run   # 先看清单
+python3 tools/archive_agent_transcripts.py --days 3             # 执行
+python3 tools/archive_agent_transcripts.py \
+    --restore .vibegame/logs/archive/agent-transcripts/2026-12/manifest.jsonl
+```
+
+`--restore` 会把文件搬回原路径、删掉软链接，并把 Dashboard 的路径一起还原。
